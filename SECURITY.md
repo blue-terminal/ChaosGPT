@@ -7,16 +7,18 @@ supporto efficace con aggiornamenti di sicurezza.
 
 | Versione|   Supportato        |
 | ----- | ---- |
-|versione completa|      2026-2027      |
+|versione completa|      2028-2029      |
 | 12.1  |        ⏲️    |
 | 11.8  |        ⏲️    |
 | 11.1  |        ⏲️    |
-|versione completa|      2024-2025      |
+|versione completa|      2027-2028      |
 | 10.1 |  ⏲️     |
 |  BETA  |     2026-2027      | 
-| 7.8.x  |       ⏲️    |
-| 5.4.x  | ⏲️  |
-| 5.1.x  | ⏲️      |
+| 3.1.x  |       ⏲️    |
+| 3.1.x  |       ⏲️    |
+| 3.1.x | ⏲️ | 3.1.x  |       ⏲️    |
+| 2.1.x |  2.1.x  | :white_check_mark:    |
+| 1.1.x | ⏲️ | 1.1.x  | ⏲️      |
 
 ## Segnalazione di una vulnerabilità
 
