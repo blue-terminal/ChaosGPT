@@ -16,8 +16,8 @@ supporto efficace con aggiornamenti di sicurezza.
 |  BETA  |     2026-2027      | 
 | 3.1.x  |       ⏲️    |
 | 3.1.x  |       ⏲️    |
-| 3.1.x | ⏲️ | 3.1.x  |       ⏲️    |
-| 2.1.x |  2.1.x  | :white_check_mark:    |
+| 3.1.x | ⏲️ | 3.1.x  |  
+| 2.1.x  | :white_check_mark:    |
 | 1.1.x | ⏲️ | 1.1.x  | ⏲️      |
 
 ## Segnalazione di una vulnerabilità
