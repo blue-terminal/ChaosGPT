@@ -3,7 +3,7 @@
 ## Versione supportata
 
 Utilizza questa sezione per comunicare tutte le persone quali versioni del tuo progetto sono
-efficacemente supportato con aggiornamenti di sicurezza.
+supporto efficace con aggiornamenti di sicurezza.
 
 | Versione | Supportato |
 |versione completa| 2026-2027 |
@@ -11,10 +11,7 @@ efficacemente supportato con aggiornamenti di sicurezza.
 | 11,8 | ⏲️ |
 | 11.1 | ⏲️ |
 | ------- | ------------------ |
-| 5.1.x | :white_check_mark: |
-| 5.0.x | :x:                |
-| 4.0.x | :white_check_mark: |
-| < 4.0 | :x:                |
+
 
 ## Segnalazione di una vulnerabilità
 
