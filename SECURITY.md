@@ -5,11 +5,12 @@
 Utilizza questa sezione per comunicare tutte le persone quali versioni del tuo progetto sono
 supporto efficace con aggiornamenti di sicurezza.
 
-| Versione | Supportato |
-|versione completa| 2026-2027 |
-| 12.1 | ⏲️ |
-| 11,8 | ⏲️ |
-| 11.1 | ⏲️ |
+| Versione|   Supportato        |
+| ----- | ---- |
+|versione completa|      2026-2027      |
+| 12.1  |        ⏲️    |
+| 11.8  |        ⏲️    |
+| 11.1  |        ⏲️    |
 |versione completa|      2024-2025      |
 | 10.1 |  :white_check_mark:     |
 |  BETA  |     2023-2024      | 
