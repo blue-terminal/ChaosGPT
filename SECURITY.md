@@ -12,15 +12,11 @@ supporto efficace con aggiornamenti di sicurezza.
 | 11.8  |        ⏲️    |
 | 11.1  |        ⏲️    |
 |versione completa|      2024-2025      |
-| 10.1 |  :white_check_mark:     |
-|  BETA  |     2023-2024      | 
-| 7.8.x  |        ❗    |
-| 5.4.x  | ✖️  |
-| 5.1.x  | ✖️      |
-| alfa  |     2021-2022       | 
-| 5.0.x  |       :x:            |
-| 4.0.x  |         🛑           |
-| 4.0.x  | :x:                 |
+| 10.1 |  ⏲️     |
+|  BETA  |     2026-2027      | 
+| 7.8.x  |       ⏲️    |
+| 5.4.x  | ⏲️  |
+| 5.1.x  | ⏲️      |
 
 ## Segnalazione di una vulnerabilità
 
