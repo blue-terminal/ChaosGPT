@@ -1,0 +1,59 @@
+===================================================
+  CHAOSGPT MOBILE - ISTRUZIONI INSTALLAZIONE
+===================================================
+
+REQUISITI:
+- Android Studio (scarica da developer.android.com/studio)
+- Telefono Android 8.0+ con USB debugging attivo
+- PC e telefono sulla STESSA rete WiFi
+- Ollama attivo sul PC
+
+PASSI:
+
+1. INSTALLA ANDROID STUDIO
+   Scarica da: https://developer.android.com/studio
+   Installalo e apri il progetto ChaosGPT-Android
+
+2. COMPILA L'APK
+   - Apri Android Studio
+   - File > Open > seleziona la cartella ChaosGPT-Android
+   - Aspetta che Gradle sincronizzi
+   - Build > Build APK
+   - L'APK sara` in app/build/outputs/apk/debug/
+
+3. INSTALLA SUL TELEFONO
+   - Collega il telefono via USB
+   - Attiva USB Debugging (Impostazioni > Opzioni sviluppatore)
+   - Clicca Run in Android Studio
+   - OPPURE copia l'APK sul telefono e installalo
+
+4. CONFIGURA SUL TELEFONO
+   a) Apri ChaosGPT
+   b) Clicca "Attiva Accessibilita`"
+      -> Trova ChaosGPT nella lista -> Attivalo
+   c) Clicca "Permesso Overlay"
+      -> Attiva la sovrapposizione
+   d) Scrivi l'IP del tuo PC (es. 192.168.1.60)
+   e) Clicca "AVVIA AGENTE"
+
+5. SUL PC
+   - Assicurati che Ollama sia attivo
+   - Ollama deve ascoltare su 0.0.0.0 (non solo localhost)
+   - Per farlo: set OLLAMA_HOST=0.0.0.0:11434
+     poi riavvia Ollama
+
+COMANDI DISPONIBILI:
+- tap(x,y) — tocca lo schermo
+- swipe(x1,y1,x2,y2) — scorri
+- type(text) — scrivi testo
+- back — tasto indietro
+- home — tasto home
+- recents — app recenti
+- scroll_down/scroll_up — scrolla
+- open_app(name) — apri app
+- notification — apri notifiche
+
+TROUBLESHOOTING:
+- Se non si connette: controlla IP e che Ollama sia su 0.0.0.0
+- Se non fa azioni: controlla che Accessibilita` sia attiva
+- Se non vedi overlay: controlla permesso overlay

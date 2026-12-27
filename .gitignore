@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.mp3
+*.wav
+agent_memory.db
+ChaosGPT-Android/app/build/
+ChaosGPT-Android/.gradle/
+ChaosGPT-Android/build/
+ChaosGPT-Android/local.properties
+.gradle/
+*.apk

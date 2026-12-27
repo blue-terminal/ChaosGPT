@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ChaosGPT</string>
+    <string name="accessibility_desc">ChaosGPT Agent - Controlla il telefono autonomamente usando AI. Legge lo schermo, esegue tap, swipe e altre azioni.</string>
+</resources>
