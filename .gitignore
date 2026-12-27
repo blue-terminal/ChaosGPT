@@ -11,3 +11,7 @@ ChaosGPT-Android/build/
 ChaosGPT-Android/local.properties
 .gradle/
 *.apk
+outputs/
+screenshots/
+reports/
+ragionamento.log

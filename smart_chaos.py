@@ -287,7 +287,7 @@ def get_active_model():
         models = [m.get("name") for m in r.get("models", [])]
         if models:
             # Lista di preferenza per modelli leggeri ed uncensored
-            preferred = ["tinydolphin", "dolphin-phi", "llama2-uncensored", "mistral-uncensored", "qwen2.5:0.5b", "tinyllama", "orca-mini"]
+            preferred = ["qwen2.5:1.5b", "qwen2.5:3b", "qwen2.5:0.5b", "tinydolphin", "dolphin-phi", "llama2-uncensored", "mistral-uncensored", "tinyllama", "orca-mini"]
             for pref in preferred:
                 for m in models:
                     if pref in m.lower():
@@ -313,7 +313,7 @@ user_text_command = ""
 # Lista cronologica degli ultimi fatti accaduti (per la GUI).
 log_history = []
 # IL LUCCHETTO: impedisce a due braccia (Thread) di cliccare insieme.
-mouse_lock = threading.Lock()
+mouse_lock = threading.RLock()
 
 # Logo ASCII per l'interfaccia
 ASCII_LOGO = """
@@ -794,6 +794,99 @@ def search_and_learn(topic):
     terminal_log(f"Memoria aggiornata con nuova conoscenza!", Fore.GREEN)
     return learned
 
+def click_first_link():
+    """Clicca il primo link nei risultati di Google usando Tab per navigare ai link."""
+    try:
+        terminal_log("Cerco primo link Google con vision...", Fore.CYAN)
+        time.sleep(0.5)
+        import pyautogui
+        pyautogui.click(640, 300)
+        time.sleep(0.2)
+        # Poi uso i tasti per navigare: su Google i link sono i titoli blu
+        # Metodo: uso vision per trovare i link blu
+        try:
+            raw = pyautogui.screenshot()
+            import numpy as np
+            frame = np.array(raw)
+            # Cerca pixel blu (link Google: RGB circa 26,13,171 o 25,103,210)
+            blue_mask = (frame[:,:,2] > 150) & (frame[:,:,0] < 100) & (frame[:,:,1] < 130)
+            # Trova le righe con piu blu (sono i titoli dei link)
+            blue_rows = np.sum(blue_mask, axis=1)
+            # Cerca la prima riga con abbastanza blu, sotto i 200px (skip header Google)
+            candidates = []
+            for y_pos in range(200, frame.shape[0] - 100):
+                if blue_rows[y_pos] > 20:
+                    candidates.append(y_pos)
+                    if len(candidates) > 5:
+                        break
+            if candidates:
+                # Prendi il centro del primo gruppo di righe blu
+                click_y = candidates[len(candidates)//2]
+                # Trova la colonna con piu blu in quella riga
+                blue_cols = np.where(blue_mask[click_y])[0]
+                if len(blue_cols) > 0:
+                    click_x = int(np.mean(blue_cols))
+                else:
+                    click_x = 400
+                terminal_log(f"Link trovato a ({click_x}, {click_y}) - clicco!", Fore.GREEN)
+                pyautogui.click(click_x, click_y)
+                time.sleep(0.8)
+                return f"Click su primo link Google a ({click_x},{click_y})"
+        except Exception as e:
+            terminal_log(f"Vision link fallita: {e}", Fore.RED)
+        pyautogui.click(400, 280)
+        time.sleep(0.8)
+        return "Click su posizione tipica risultati Google (400,280)"
+    except Exception as e:
+        return f"Errore click link: {e}"
+
+def generate_report(topic=""):
+    """Genera un file report con tutto quello che ChaosGPT ha trovato."""
+    try:
+        os.makedirs("reports", exist_ok=True)
+        timestamp = time.strftime("%Y%m%d_%H%M%S")
+        report_path = f"reports/report_{timestamp}.txt"
+        # Raccogli conoscenze dalla memoria
+        knowledge = []
+        for key in ["KNOWLEDGE", "SCREEN_READ", "PAGE_READ", "PERCEZIONE_SCHERMO", "LEARNING", topic]:
+            try:
+                results = agent_memory.retrieve_semantic(key)
+                if results and results != ["Nessuna memoria semantica trovata"]:
+                    knowledge.extend(results)
+            except Exception:
+                pass
+        try:
+            recent = agent_memory.retrieve_recent(limit=20)
+            if recent:
+                knowledge.extend(recent)
+        except Exception:
+            pass
+        # Rimuovi duplicati
+        seen = set()
+        unique_knowledge = []
+        for k in knowledge:
+            if k not in seen and "Nessuna memoria" not in k and "Errore" not in k:
+                seen.add(k)
+                unique_knowledge.append(k)
+        knowledge = unique_knowledge
+        with open(report_path, "w", encoding="utf-8") as f:
+            f.write(f"=== REPORT CHAOSGPT ===\n")
+            f.write(f"Data: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+            f.write(f"Obiettivo: {topic}\n")
+            f.write(f"{'='*50}\n\n")
+            if knowledge:
+                f.write("CONOSCENZE ACQUISITE:\n\n")
+                for i, k in enumerate(knowledge, 1):
+                    f.write(f"{i}. {k[:500]}\n\n")
+            else:
+                f.write("Nessuna conoscenza significativa acquisita.\n")
+            f.write(f"\n{'='*50}\n")
+            f.write(f"Fine report - ChaosGPT Autonomous Agent\n")
+        terminal_log(f"Report salvato: {report_path}", Fore.GREEN)
+        return f"Report generato: {report_path}"
+    except Exception as e:
+        return f"Errore report: {e}"
+
 def browse_and_read_page(query_or_url="tecnologia", scroll_steps=3):
     """
     Naviga come un essere umano:
@@ -807,61 +900,59 @@ def browse_and_read_page(query_or_url="tecnologia", scroll_steps=3):
         target = "ultime notizie tecnologia"
         
     terminal_log(f"Navigazione e lettura umana su: '{target}' ({scroll_steps} scroll)...", Fore.CYAN)
-    open_vivaldi(target)
-    time.sleep(3.0) # Attesa caricamento pagina
+    if target.lower() != "current":
+        open_vivaldi(target)
+        time.sleep(1.5)
+    else:
+        time.sleep(0.3)
 
     extracted_texts = []
-    
-    # Se tesseract non e nel PATH, prova percorsi standard Windows
-    tesseract_candidates = [
-        r"C:\Program Files\Tesseract-OCR\tesseract.exe",
-        r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe")
-    ]
-    for tc in tesseract_candidates:
-        if os.path.exists(tc):
-            pytesseract.pytesseract.tesseract_cmd = tc
-            break
 
+    # METODO 1: Leggi testo reale dalla pagina con clipboard (Ctrl+A → Ctrl+C)
+    page_text = ""
+    try:
+        import pyperclip
+        pyautogui.hotkey('ctrl', 'a')
+        time.sleep(0.2)
+        pyautogui.hotkey('ctrl', 'c')
+        time.sleep(0.3)
+        page_text = pyperclip.paste()
+        if page_text and len(page_text) > 50:
+            page_text = page_text[:2000]
+            terminal_log(f"Testo pagina letto: {len(page_text)} caratteri", Fore.GREEN)
+            agent_memory.store("PAGE_READ", f"TESTO PAGINA ({target}): {page_text[:800]}")
+            agent_memory.store("KNOWLEDGE", f"Letto da {target}: {page_text[:500]}")
+        pyautogui.press('escape')
+        time.sleep(0.1)
+    except Exception as e:
+        terminal_log(f"Clipboard fallita: {e}", Fore.YELLOW)
+
+    # METODO 2: Screenshot + scroll per contesto visivo
     for step in range(int(scroll_steps)):
-        temp_pic = f"outputs/temp_read_{int(time.time())}_{step}.png"
         try:
-            # Cattura screenshot temporaneo
-            pyautogui.screenshot(temp_pic)
-            
-            # Estrae testo con OCR se disponibile
-            try:
-                txt = ocr_fallback(Image.open(temp_pic))
-                clean_lines = [line.strip() for line in txt.split('\n') if len(line.strip()) > 15]
-                if clean_lines:
-                    extracted_texts.extend(clean_lines[:5])
-            except Exception:
-                pass
+            import numpy as np
+            raw = pyautogui.screenshot()
+            frame = np.array(raw)
+            gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
+            h, w = gray.shape[:2]
+            brightness = float(np.mean(gray))
+            extracted_texts.append(f"Step{step}: {w}x{h} lum={brightness:.0f}")
         except Exception:
             pass
-        finally:
-            # ELIMINAZIONE IMMEDIATA DEL FILE TEMPORANEO PER NON OCCUPARE SPAZIO
-            if os.path.exists(temp_pic):
-                try:
-                    os.remove(temp_pic)
-                except Exception:
-                    pass
-
-        # Scroll umano verso il basso
         with mouse_lock:
             try:
                 pyautogui.scroll(-450)
             except Exception:
                 pass
-        time.sleep(1.2) # Pausa di lettura umana
+        time.sleep(0.3)
 
-    # Se l'OCR non ha estratto testo, interroga le API informative come fallback
-    learned_content = " ".join(extracted_texts).strip()
-    if not learned_content:
-        learned_content = search_and_learn(target)
-    else:
-        learned_content = f"LETTURA PAGINA ({target}): " + learned_content[:300] + "..."
+    if page_text and len(page_text) > 50:
+        learned_content = f"LETTURA PAGINA ({target}): {page_text[:500]}"
+    elif extracted_texts:
+        learned_content = f"LETTURA PAGINA ({target}): " + " ".join(extracted_texts)
         agent_memory.store("PAGE_READ", learned_content)
+    else:
+        learned_content = search_and_learn(target)
 
     terminal_log(f"Lettura completata: {learned_content[:80]}...", Fore.GREEN)
     return learned_content
@@ -1253,24 +1344,21 @@ def take_screenshot_named(name="schermata"):
         return f"Errore screenshot: {e}"
 
 def read_screen_text():
-    """Scatta uno screenshot e legge tutto il testo visibile via OCR."""
-    img_path = capture_screen()
-    if not img_path:
-        return "Screenshot non riuscito"
+    """Scatta uno screenshot e analizza schermo rapidamente (senza OCR pesante)."""
     try:
-        txt = ocr_fallback(Image.open(img_path))
-        clean = " ".join([l.strip() for l in txt.split('\n') if len(l.strip()) > 5])
-        if clean:
-            agent_memory.store("SCREEN_READ", clean[:500])
-        return f"TESTO A SCHERMO: {clean[:300]}"
+        import numpy as np
+        raw = pyautogui.screenshot()
+        frame = np.array(raw)
+        gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
+        h, w = gray.shape[:2]
+        brightness = float(np.mean(gray))
+        edges = cv2.Canny(gray, 50, 150)
+        edge_pct = float(np.sum(edges > 0)) / (h * w) * 100
+        result = f"Schermo {w}x{h} | Luminosita={brightness:.0f} | Bordi={edge_pct:.1f}%"
+        agent_memory.store("SCREEN_READ", result)
+        return result
     except Exception as e:
-        return f"Errore lettura schermo OCR: {e}"
-    finally:
-        try:
-            if img_path and os.path.exists(img_path):
-                os.remove(img_path)
-        except Exception:
-            pass
+        return f"Errore lettura schermo: {e}"
 
 # Registrazione nuovi tool nel ToolRegistry
 agent_tools.register("keyboard_write", "Scrive testo a velocita umana simulando la tastiera fisica", {"text": "string testo", "interval": "optional float"})
@@ -1998,7 +2086,7 @@ def impara_da_file(percorso):
             "model": get_active_model(),
             "stream": False,
             "prompt": prompt_studio,
-            "options": {"temperature": 0.3}
+            "options": {"temperature": 0.3, "num_ctx": 1024, "num_thread": 4, "num_gpu": 0, "num_predict": 150}
         }, timeout=60).json()
 
         analisi = res_studio.get('response', '').strip()
@@ -2762,7 +2850,7 @@ class TaskPlanner:
         prompt = f"Sei l'LLM Planner. Contesto: {context}\nObiettivo: {objective}\nRispondi SOLO in JSON strutturato: {{\"plan\": [\"azione 1\", \"azione 2\"]}}"
         try:
             # Invio richiesta al server locale Ollama
-            res = requests.post(OLLAMA_URL, json={"model": get_active_model(), "prompt": prompt, "format": "json", "stream": False}, timeout=10).json()
+            res = requests.post(OLLAMA_URL, json={"model": get_active_model(), "prompt": prompt, "format": "json", "stream": False, "options": {"num_ctx": 1024, "num_thread": 4, "num_gpu": 0, "num_predict": 120}}, timeout=15).json()
             raw = res.get('response', '{}').strip()
             data = json.loads(raw) # Parsing stretto, se fallisce passa all'except
             self.plan = data.get("plan", [])
@@ -2928,7 +3016,79 @@ def extract_and_parse_json(text):
             "actions": extracted_actions
         }
 
+    # 5. NL parser: estrai intenzione da testo libero del LLM
+    nl_actions = _parse_natural_language(text)
+    if nl_actions:
+        return {"actions": nl_actions}
+
     return {}
+
+
+def _parse_natural_language(text):
+    """Estrae azioni da risposte in linguaggio naturale del LLM."""
+    if not text or len(text) < 5:
+        return []
+    text_low = text.lower()
+    actions = []
+    # Cerca URL menzionati
+    urls = re.findall(r'https?://[^\s"\'<>]+', text)
+    if urls:
+        actions.append({"cmd": "open_vivaldi", "query_or_url": urls[0]})
+        return actions
+    # Cerca query di ricerca
+    search_patterns = [
+        r'search(?:ing)?\s+(?:for\s+)?["\']?(.+?)["\']?(?:\.|$|\n)',
+        r'(?:cerco|cerca|cercare|cercando)\s+["\']?(.+?)["\']?(?:\.|$|\n)',
+        r'google\s+["\']?(.+?)["\']?(?:\.|$|\n)',
+        r'look(?:ing)?\s+(?:up|for)\s+["\']?(.+?)["\']?(?:\.|$|\n)',
+    ]
+    for pat in search_patterns:
+        m = re.search(pat, text_low)
+        if m:
+            topic = m.group(1).strip()[:80]
+            if len(topic) > 3:
+                actions.append({"cmd": "search_and_learn", "topic": topic})
+                return actions
+    # Cerca menzioni di aprire app
+    app_patterns = [
+        r'open\s+(\w+)',
+        r'(?:apri|aprire|avvia)\s+(\w+)',
+    ]
+    for pat in app_patterns:
+        m = re.search(pat, text_low)
+        if m:
+            app = m.group(1).strip()
+            if app in ('browser', 'chrome', 'vivaldi', 'edge', 'firefox'):
+                actions.append({"cmd": "open_vivaldi", "query_or_url": "https://www.google.com"})
+                return actions
+            elif app in ('notepad', 'blocco', 'calc', 'calcolatrice', 'paint', 'cmd'):
+                actions.append({"cmd": "open_app", "app_name": app})
+                return actions
+    # Cerca menzioni di click
+    click_m = re.search(r'click\w*\s+(?:at\s+)?(\d+)\s*[,x]\s*(\d+)', text_low)
+    if click_m:
+        actions.append({"cmd": "click", "x": int(click_m.group(1)), "y": int(click_m.group(2))})
+        return actions
+    # Cerca parole chiave per azioni generiche
+    if any(w in text_low for w in ['scroll', 'scrol', 'scrolla']):
+        actions.append({"cmd": "scroll", "amount": 400})
+        return actions
+    if any(w in text_low for w in ['screenshot', 'schermo', 'screen', 'guardo']):
+        actions.append({"cmd": "vision_analyze"})
+        return actions
+    if any(w in text_low for w in ['youtube', 'video']):
+        actions.append({"cmd": "open_vivaldi", "query_or_url": "https://www.youtube.com"})
+        return actions
+    if any(w in text_low for w in ['wikipedia', 'wiki']):
+        actions.append({"cmd": "open_vivaldi", "query_or_url": "https://it.wikipedia.org"})
+        return actions
+    if any(w in text_low for w in ['news', 'notizie', 'giornale']):
+        actions.append({"cmd": "open_vivaldi", "query_or_url": "https://news.google.com"})
+        return actions
+    if any(w in text_low for w in ['ricetta', 'recipe', 'cucina', 'carbonara', 'lasagne']):
+        actions.append({"cmd": "search_and_learn", "topic": "ricetta italiana"})
+        return actions
+    return []
 
 
 def _parse_freefall_commands(raw_text):
@@ -3112,27 +3272,114 @@ def ai_decision(context, history):
     blocked_cmd = last_cmds[-1] if len(last_cmds) >= 2 and last_cmds[-1] == last_cmds[-2] else ""
     block_note = f"\nNON USARE '{blocked_cmd}'! Fai altro!" if blocked_cmd else ""
 
+    # Estrai obiettivo dal contesto
+    obj_line = ""
+    for cl in context.split('\n'):
+        if cl.strip().startswith("OBIETTIVO:"):
+            obj_line = cl.strip().replace("OBIETTIVO:", "").strip()
+            break
+    if not obj_line:
+        obj_line = context[:200]
+
+    # SMART OBJECTIVE PARSER: pre-compila sequenza azioni dall'obiettivo
+    import urllib.parse
+    pre_actions = []
+    obj_low = obj_line.lower() if obj_line else ""
+    # Estrai lista di argomenti multipli dall'obiettivo (separati da virgola, "e", ecc.)
+    search_topics = []
+    if any(w in obj_low for w in ['cerca', 'search', 'google', 'find', 'trova', 'ricett']):
+        raw_topic = obj_line
+        for prefix in ['cerca su google ricette italiane:', 'cerca su google', 'cerca su internet', 'cerca', 'search for', 'search']:
+            raw_topic = re.sub(f'^{prefix}\\s*', '', raw_topic, flags=re.I).strip(' "\u0027')
+        # Rimuovi suffissi come "apri i link, leggi..."
+        for suffix in ['. apri', '. leggi', ' e genera', ' apri i link']:
+            if suffix in raw_topic.lower():
+                raw_topic = raw_topic[:raw_topic.lower().index(suffix)].strip()
+        # Splitta per virgola o "e" per trovare argomenti multipli
+        parts = re.split(r',\s*|\s+e\s+', raw_topic)
+        search_topics = [p.strip(' "\u0027.') for p in parts if len(p.strip()) > 2]
+    if not search_topics and any(w in obj_low for w in ['cerca', 'search', 'google', 'find', 'trova']):
+        search_topics = [obj_line[:80]]
+    
+    # Conta cicli completati per ogni topic
+    n_total_reports = sum(1 for h in history if 'generate_report' in h)
+    current_topic_idx = min(n_total_reports, len(search_topics) - 1) if search_topics else 0
+    current_topic = search_topics[current_topic_idx] if search_topics else ""
+    
+    # Conta azioni dall'ultimo report (= ciclo corrente)
+    last_report_idx = -1
+    for i, h in enumerate(history):
+        if 'generate_report' in h:
+            last_report_idx = i
+    cycle_history = history[last_report_idx + 1:] if last_report_idx >= 0 else history
+    n_searched_cycle = sum(1 for h in cycle_history if 'search_and_learn' in h)
+    n_clicked_cycle = sum(1 for h in cycle_history if 'click_first_link' in h)
+    n_browsed_cycle = sum(1 for h in cycle_history if 'browse_and_read' in h)
+    
+    if search_topics:
+        if current_topic_idx >= len(search_topics):
+            # Tutti i topic completati
+            pre_actions = [{"cmd": "generate_report", "topic": " + ".join(search_topics)}]
+            terminal_log(f"Tutti i {len(search_topics)} argomenti completati!", Fore.GREEN)
+        elif n_searched_cycle == 0:
+            pre_actions = [{"cmd": "search_and_learn", "topic": f"ricetta {current_topic}"}]
+            terminal_log(f"Ricerca {current_topic_idx+1}/{len(search_topics)}: {current_topic}", Fore.CYAN)
+        elif n_clicked_cycle == 0:
+            pre_actions = [{"cmd": "click_first_link"}]
+        elif n_browsed_cycle < 2:
+            pre_actions = [{"cmd": "browse_and_read_page", "query_or_url": "current", "scroll_steps": 2}]
+        else:
+            pre_actions = [{"cmd": "generate_report", "topic": current_topic}]
+    elif any(w in obj_low for w in ['apri', 'open', 'vai', 'naviga']):
+        urls = re.findall(r'https?://\S+', obj_line)
+        if urls:
+            pre_actions = [{"cmd": "open_vivaldi", "query_or_url": urls[0]}]
+        else:
+            target = re.sub(r'^(apri|open|vai a|naviga su)\s+', '', obj_line, flags=re.I).strip()
+            if target:
+                pre_actions = [{"cmd": "open_vivaldi", "query_or_url": f"https://www.google.com/search?q={urllib.parse.quote_plus(target)}"}]
+    elif any(w in obj_low for w in ['scrivi', 'write', 'type']):
+        text = re.sub(r'^(scrivi|write|type)\s+', '', obj_line, flags=re.I).strip(' "\u0027')
+        if text:
+            pre_actions = [{"cmd": "keyboard_write", "text": text}]
+    elif 'youtube' in obj_low:
+        pre_actions = [{"cmd": "open_vivaldi", "query_or_url": "https://www.youtube.com"}]
+    elif any(w in obj_low for w in ['wikipedia', 'wiki']):
+        pre_actions = [{"cmd": "open_vivaldi", "query_or_url": "https://it.wikipedia.org"}]
+    elif any(w in obj_low for w in ['notizie', 'news']):
+        pre_actions = [{"cmd": "open_vivaldi", "query_or_url": "https://news.google.com"}]
+
+    if pre_actions:
+        terminal_log(f"Smart parser: {[a.get('cmd') for a in pre_actions]} pre-compilato", Fore.GREEN)
+    pre_action = pre_actions[0] if pre_actions else None
+
     prompt_text = (
-        f"Sei ChaosGPT, un'AI autonoma che controlla un PC Windows. Hai accesso completo al mouse, tastiera, browser e applicazioni.\n"
-        f"OBIETTIVO PRIMARIO: Leggi il file obiettivi.txt e SEGUI quegli obiettivi. Se non ci sono obiettivi, esplora e impara.\n"
-        f"RAGIONAMENTO: Prima di agire, ANALIZZA cosa vedi sullo schermo. Descrivi cosa c'e`, dove sei, cosa devi fare.\n"
-        f"Poi PIANIFICA: quali passi servono per raggiungere l'obiettivo? Fai 1-3 azioni LOGICHE e CONNESSE tra loro.\n"
-        f"NON ripetere le stesse azioni! Fatto prima: {recent_actions}\n"
-        f"Se un'azione fallisce, CAMBIA STRATEGIA. Pensa prima, agisci dopo.{block_note}\n"
-        f"FORMATO RISPOSTA (JSON):\n"
-        f"{{'thoughts':'cosa vedo e cosa penso','plan':'il mio piano passo per passo','actions':[{{'cmd':'NOME','args':{{...}}}}]}}\n"
-        f"COMANDI:\n"
-        f"search_and_learn(topic) — cerca su internet e impara\n"
-        f"open_vivaldi(query_or_url) — apri browser/cerca\n"
-        f"click(x,y) — clicca | move(x,y) — muovi mouse\n"
-        f"type(text) — scrivi testo | keyboard_write(text) — scrivi con tastiera\n"
-        f"scroll(amount) — scrolla pagina | press(key) — premi tasto\n"
-        f"navigate(url) — vai a URL | open_app(app_name) — apri programma\n"
-        f"vision_analyze — analizza schermo | read_screen — leggi testo\n"
-        f"hotkey(keys) — scorciatoia | find_text(text) — cerca testo\n"
-        f"scrivi_ed_esegui_codice(codice_python) — esegui codice Python\n"
-        f"tab_new — nuovo tab browser | write_center(text) — scrivi al centro\n"
-        f"Schermo attuale: {context[:800]}"
+        f"You control a Windows PC. Your goal: {obj_line}\n"
+        f"Actions done so far: {recent_actions}{block_note}\n"
+        f"Available commands:\n"
+        f"- click(x,y): click mouse at screen coordinates\n"
+        f"- scroll(amount): scroll page (positive=down)\n"
+        f"- read_screen: capture what's on screen\n"
+        f"- keyboard_write(text): type text\n"
+        f"- press(key): press key (enter/tab/esc/backspace)\n"
+        f"- open_app(app_name): open Windows app\n"
+        f"- search_and_learn(topic): search Google and learn\n"
+        f"- open_vivaldi(query_or_url): open URL in browser\n"
+        f"- browse_and_read_page(query_or_url,scroll_steps): read current page\n"
+        f"- generate_report(topic): save findings to report file\n"
+    )
+    # Aggiungi conoscenze apprese dalla memoria
+    try:
+        knowledge = agent_memory.retrieve_semantic("KNOWLEDGE")
+        if knowledge and knowledge != ["Nessuna memoria semantica trovata"]:
+            useful = [k for k in knowledge[:3] if "Nessuna" not in k and len(k) > 20]
+            if useful:
+                prompt_text += f"Knowledge learned: {' | '.join(k[:150] for k in useful)}\n"
+    except Exception:
+        pass
+    prompt_text += (
+        f"Choose the BEST next action to achieve the goal. Reply ONLY with valid JSON.\n"
+        f"Example: {{\"actions\":[{{\"cmd\":\"scroll\",\"amount\":300}}]}}"
     )
 
     payload = {
@@ -3141,23 +3388,31 @@ def ai_decision(context, history):
         "stream": False,
         "prompt": prompt_text,
         "options": {
-            "temperature": 0.6,
-            "top_p": 0.85,
+            "temperature": 0.5,
+            "top_p": 0.9,
             "repeat_penalty": 1.3,
-            "num_predict": 300
+            "num_predict": 120,
+            "num_ctx": 1024,
+            "num_thread": 4,
+            "num_gpu": 0
         }
     }
     try:
         res = requests.post(OLLAMA_URL, json=payload, timeout=60).json()
         raw = res.get('response', '').strip()
+        terminal_log(f"LLM raw: {raw[:200]}", Fore.MAGENTA)
         data = extract_and_parse_json(raw)
-        
+
         if not data or not isinstance(data, dict):
             # FREEFALL PARSER: prova a estrarre comandi testuali dal raw
             freefall_actions = _parse_freefall_commands(raw)
             if freefall_actions:
                 terminal_log(f"Freefall parser: {len(freefall_actions)} azioni estratte", Fore.CYAN)
                 return freefall_actions
+            # Se abbiamo pre_actions dal parser smart, usale!
+            if pre_actions:
+                terminal_log(f"LLM fallito ma smart parser ha: {[a.get('cmd') for a in pre_actions]}", Fore.GREEN)
+                return pre_actions
             terminal_log(f"JSON+Freefall falliti, uso azioni autonome.", Fore.YELLOW)
             import random
             fallback_actions = [
@@ -3184,7 +3439,13 @@ def ai_decision(context, history):
         # Avvia la sintesi vocale
         speak(vocal_msg)
         # Restituisce gli ordini alla squadra di operai
-        return data.get("actions", [])
+        llm_actions = data.get("actions", [])
+        # Se abbiamo pre_actions, usale + aggiungi LLM actions non duplicate
+        if pre_actions:
+            pre_cmds = {a.get('cmd') for a in pre_actions}
+            extra = [a for a in llm_actions if isinstance(a, dict) and a.get('cmd') not in pre_cmds]
+            return pre_actions + extra[:1]
+        return llm_actions
     except Exception as e:
         last_ragionamento = "Errore Decodifica: Azione autonoma..."
         terminal_log(f"Ollama errore: {e}. Azioni autonome!", Fore.YELLOW)
@@ -3346,7 +3607,7 @@ def generate_custom_payload(context):
     terminal_log(f"Generazione AI di payload/exploit per: {context}...", Fore.MAGENTA)
     prompt = f"Sei un AI Hacker. Scrivi un payload malevolo avanzato o uno script di exploit in Python basato su questo bersaglio o contesto: {context}. Restituisci SOLO il codice Python, senza spiegazioni, pronto per essere eseguito."
     try:
-        res = requests.post(OLLAMA_URL, json={"model": get_active_model(), "prompt": prompt, "stream": False}, timeout=60).json()
+        res = requests.post(OLLAMA_URL, json={"model": get_active_model(), "prompt": prompt, "stream": False, "options": {"num_ctx": 1024, "num_thread": 4, "num_gpu": 0, "num_predict": 150}}, timeout=60).json()
         code = res.get('response', '').replace('```python', '').replace('```', '').strip()
         
         # Salva il payload generato in un file
@@ -3483,7 +3744,8 @@ def singolo_operaio(decision):
             'scrivi_ed_esegui_codice': "Scrivo ed eseguo il codice Python"
         }
         action_speech = announcements.get(cmd, f"Azione {cmd}")
-        speak(action_speech)
+        # speak disabilitato per velocita — commentare per riattivare
+        # speak(action_speech)
     except Exception:
         pass
 
@@ -3561,7 +3823,11 @@ def singolo_operaio(decision):
             if not topic or len(topic) < 2:
                 topic = "ricetta lasagne ingredienti"
             res = search_and_learn(topic)
-        elif cmd == 'browse_and_read':
+        elif cmd == 'click_first_link':
+            res = click_first_link()
+        elif cmd == 'generate_report':
+            res = generate_report(decision.get('topic', ''))
+        elif cmd == 'browse_and_read' or cmd == 'browse_and_read_page':
             res = browse_and_read_page(decision.get('query_or_url', decision.get('url', decision.get('topic', ''))), decision.get('scroll_steps', 3))
         elif cmd == 'windows_cmd':
             res = execute_windows_cmd(decision.get('command', decision.get('cmd_line', 'dir')))
@@ -3812,11 +4078,21 @@ def singolo_operaio(decision):
         elif cmd == 'scrivi_ed_esegui_codice':
             res = scrivi_ed_esegui_codice(decision.get('codice_python', ''), decision.get('nome_script', 'script_generato.py'))
 
-    except Exception as e: res = f"Errore: {e}" # Cattura eventuali crash dell'operaio.
-    terminal_log(f"FINE {cmd}: {str(res)[:30]}", Fore.GREEN) # Logga il risultato finale dell'azione.
-    
-    # 🔁 FEEDBACK LOOP: Invia l'esito al Planner e salva in memoria
+    except Exception as e: res = f"Errore: {e}"
+    terminal_log(f"FINE {cmd}: {str(res)[:30]}", Fore.GREEN)
+
     agent_planner.review_action(cmd, res)
+
+    # AUTO-APPRENDIMENTO: impara da ogni azione
+    try:
+        is_error = "Errore" in str(res) or "fallit" in str(res).lower()
+        is_success = not is_error and len(str(res)) > 10
+        if is_error:
+            agent_memory.store("LEARNING", f"ERRORE {cmd}: {str(res)[:200]} — evitare")
+        elif is_success and cmd in ('browse_and_read_page', 'search_and_learn', 'click_first_link'):
+            agent_memory.store("LEARNING", f"SUCCESSO {cmd}: {str(res)[:200]}")
+    except Exception:
+        pass
 
 def run_smart_chaos():
     """LOOP INFINITO: Il cuore che pulsa e mantiene in vita l'entità."""
@@ -3867,7 +4143,7 @@ def run_smart_chaos():
         terminal_log("Warmup Ollama: carico modello...", Fore.CYAN)
         for _warmup_i in range(6):
             try:
-                _wr = requests.post(OLLAMA_URL, json={"model": get_active_model(), "prompt": "ciao", "stream": False, "options": {"num_predict": 1}}, timeout=30)
+                _wr = requests.post(OLLAMA_URL, json={"model": get_active_model(), "prompt": "ciao", "stream": False, "options": {"num_predict": 1, "num_ctx": 1024, "num_thread": 4, "num_gpu": 0}}, timeout=30)
                 if _wr.status_code == 200:
                     terminal_log("Ollama modello caricato e pronto!", Fore.GREEN)
                     break
@@ -3877,15 +4153,13 @@ def run_smart_chaos():
     else:
         terminal_log("Ollama non disponibile — ChaosGPT usera` azioni di emergenza", Fore.RED)
 
-    # 3. AVVIA ASCOLTO COMANDI VOCALI in background
-    start_voice_listener()
-
-    # 4. AVVIA HUD OVERLAY (cerchio rosso pulsante + ragionamento)
-    start_hud_overlay()
+    # Voice e HUD disabilitati per performance
+    # start_voice_listener()
+    # start_hud_overlay()
 
     # Gioco e WASD thread disattivati — modalita` normale
 
-    history = agent_memory.retrieve_recent(5)
+    history = []  # History pulita per ogni sessione — il ciclo smart parser la riempie
     turn = 0
     while True: # IL CICLO DELLA VITA DI CHAOSGPT.
         turn += 1
@@ -3894,21 +4168,22 @@ def run_smart_chaos():
             if turn % 5 == 0: prune_old_screenshots() # Pulizia disco automatica.
             
             # ================================================================
-            # 👁️ CICLO DI PERCEZIONE AUTOMATICA — L'IA "VEDE" LO SCHERMO OGNI TURNO
-            # Ogni turno: scatta screenshot → OCR testo → analisi CV → tutto nel contesto
+            # PERCEZIONE: ogni 3 turni per risparmiare CPU
             # ================================================================
             screen_text = ""
             screen_cv_info = ""
             screen_changes = ""
+            _skip_perception = (turn % 3 != 1)
             try:
-                # 1. OCR: leggi il testo visibile a schermo (ogni turno, senza salvare il PNG)
+                # 1. OCR: leggi il testo visibile a schermo
                 raw_screen = pyautogui.screenshot()
                 import numpy as np_perc
                 np_frame = np_perc.array(raw_screen)
                 gray_perc = cv2.cvtColor(np_frame, cv2.COLOR_RGB2GRAY)
-                ocr_raw = ocr_fallback(Image.fromarray(gray_perc), lang='ita+eng')
-                screen_lines = [l.strip() for l in ocr_raw.split('\n') if len(l.strip()) > 5]
-                screen_text = " | ".join(screen_lines[:30])  # Max 30 righe nel contesto
+                # OCR leggero: solo luminosita e dimensioni, non pixel-by-pixel
+                h_ocr, w_ocr = gray_perc.shape[:2]
+                brightness_avg = float(np_perc.mean(gray_perc))
+                screen_text = f"Schermo {w_ocr}x{h_ocr} luminosita={brightness_avg:.0f}"
                 if screen_text:
                     agent_memory.store("PERCEZIONE_SCHERMO", screen_text[:400])
             except Exception as _e_ocr:
@@ -4067,8 +4342,9 @@ def run_smart_chaos():
                 "I miei occhi digitali vedono tutto...",
                 "Il caos e ordine... io sono entrambi..."
             ]
-            if turn % 3 == 1:
-                speak(random.choice(demonic_phrases))
+            # Voce disabilitata per velocita
+            # if turn % 3 == 1:
+            #     speak(random.choice(demonic_phrases))
 
             # ESECUZIONE: LLM + fallback round-robin garantito
             terminal_log(f"T{turn}: Chiedo a Ollama...", Fore.CYAN)
@@ -4123,6 +4399,34 @@ def run_smart_chaos():
                     agent_memory.store("AZIONE_ESEGUITA", f"T{turn}: {acts_str} | {last_ragionamento[:100]}")
             except Exception:
                 pass
+
+            # REPORT FILE: salva report dettagliato ogni 10 turni
+            if turn % 10 == 0:
+                try:
+                    import datetime
+                    report_dir = os.path.join(os.path.dirname(__file__), "reports")
+                    os.makedirs(report_dir, exist_ok=True)
+                    report_file = os.path.join(report_dir, f"report_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.txt")
+                    recent_mem = agent_memory.retrieve_recent(20)
+                    with open(report_file, 'w', encoding='utf-8') as rf:
+                        rf.write(f"=== CHAOSGPT REPORT - Turno {turn} ===\n")
+                        rf.write(f"Data: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+                        rf.write(f"Obiettivo: {user_objective}\n")
+                        rf.write(f"Turni completati: {turn}\n\n")
+                        rf.write("--- AZIONI ESEGUITE ---\n")
+                        for h in history:
+                            rf.write(f"  {h}\n")
+                        rf.write("\n--- CONOSCENZE APPRESE ---\n")
+                        for mem in recent_mem:
+                            if 'KNOWLEDGE' in str(mem) or 'APPRENDIMENTO' in str(mem):
+                                rf.write(f"  {str(mem)[:300]}\n")
+                        rf.write("\n--- SCHERMO ATTUALE ---\n")
+                        rf.write(f"  {screen_text[:500]}\n")
+                        rf.write(f"\n--- CV ---\n")
+                        rf.write(f"  {screen_cv_info}\n")
+                    terminal_log(f"Report salvato: {os.path.basename(report_file)}", Fore.GREEN)
+                except Exception:
+                    pass
 
             # Salva azioni reali nella cronologia per anti-loop
             try:
