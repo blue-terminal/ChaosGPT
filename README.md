@@ -51,15 +51,45 @@ L'agente è stato di una suite di strumenti locali:
 
 ## 📋 Vieni divertente locale
 
-1. **Installa Ollama:**
-   Scarica e installa da [ollama.com](https://ollama.com).
+Guida per Windows 10 e 11. Esegui un comando alla volta.
 
-2. **Tira il modello:**
-   ```bash
+1. **Installa i programmi:**
+   * [Python 3.10 o successivo](https://www.python.org/downloads/): durante l'installazione spunta *Add Python to PATH*.
+   * [Git](https://git-scm.com/download/win).
+   * [Ollama](https://ollama.com).
+   * [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki), consigliato per leggere lo schermo.
+
+2. **Scarica il progetto** (ramo `chaos_core`):
+   ```powershell
+   git clone -b chaos_core https://github.com/blue-terminal/ChaosGPT.git
+   ```
+   ```powershell
+   cd ChaosGPT
+   ```
+
+3. **Installa le dipendenze:**
+   ```powershell
+   pip install ultralytics opencv-python pyautogui requests pillow pytesseract gTTS pygame paramiko colorama numpy psutil pyperclip SpeechRecognition PyAudio
+   ```
+   Solo se vuoi leggere PDF, Word ed Excel:
+   ```powershell
+   pip install pypdf pdfplumber python-docx openpyxl
+   ```
+
+4. **Scarica il modello:**
+   ```powershell
    ollama pull huihui_ai/dolphin3-abliterated:8b
    ```
 
-3. **Installazione completa:** vedi [INSTALLAZIONE.md](INSTALLAZIONE.md) per librerie Python, Tesseract e configurazione.
+5. **Avvia:** doppio clic su `AVVIA_CHAOS_GPT.bat`, oppure:
+   ```powershell
+   python chaos_gpt.py
+   ```
+
+> [!WARNING]
+> Il programma muove mouse e tastiera, esegue comandi PowerShell e può spegnere il PC se l'obiettivo contiene "spegni" o "riavvia". Per fermarlo chiudi la finestra del terminale: `Ctrl+C` viene ignorato.
+
+Configurazione e problemi comuni: [INSTALLAZIONE.md](INSTALLAZIONE.md).
 
 ---
 

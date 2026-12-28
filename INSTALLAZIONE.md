@@ -17,7 +17,7 @@ Guida per installare e configurare `smart_chaos.py` su Windows.
 Apri il terminale nella cartella del progetto ed esegui:
 
 ```powershell
-pip install ultralytics opencv-python pyautogui requests pillow pytesseract gTTS pygame paramiko colorama numpy psutil pyperclip SpeechRecognition
+pip install ultralytics opencv-python pyautogui requests pillow pytesseract gTTS pygame paramiko colorama numpy psutil pyperclip SpeechRecognition PyAudio
 ```
 
 `tkinter` di solito è già incluso con Python. Se manca, reinstalla Python selezionando "tcl/tk".
@@ -65,7 +65,7 @@ All'avvio il programma:
 3. se la webcam è disponibile, esegue una prima analisi e saluta a voce;
 4. avvia l'ascolto dei comandi vocali.
 
-Per fermarlo, chiudi il terminale oppure premi `Ctrl+C`.
+Per fermarlo, chiudi il terminale: `Ctrl+C` viene ignorato.
 
 ## 7. Problemi comuni
 
