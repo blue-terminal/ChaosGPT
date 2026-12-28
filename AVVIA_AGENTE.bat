@@ -1,5 +1,5 @@
 @echo off
-cd /d "C:\Users\BLUE-TERMINAL\Desktop\QUARANTENA"
+cd /d "C:\Users\NOME_UTENTE\Desktop\QUARANTENA"
 echo ========================================================
 echo Avvio Agente con Log Visivo in tempo reale...
 echo ========================================================

@@ -1,4 +1,4 @@
-/home/blue-terminal/Desktop/ChaosGPT/venv/lib/python3.13/site-packages/requests/__init__.py:113: RequestsDependencyWarning: urllib3 (2.6.3) or chardet (7.2.0)/charset_normalizer (3.4.6) doesn't match a supported version!
+/home/NOME_UTENTE/Desktop/ChaosGPT/venv/lib/python3.13/site-packages/requests/__init__.py:113: RequestsDependencyWarning: urllib3 (2.6.3) or chardet (7.2.0)/charset_normalizer (3.4.6) doesn't match a supported version!
   warnings.warn(
 Redis not installed. Skipping import.
 [31mContinuous Mode: [0m ENABLED

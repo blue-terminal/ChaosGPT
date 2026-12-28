@@ -68,10 +68,10 @@ RESPONSE FORMAT:
 }
 
 ACCOUNTS:
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 Github: E-GPT
-Substack: 	entrepreneurgpt@gmail.com
+Substack: 	EMAIL_OMESSA
 
 LONG TERM MEMORY:
 {)
@@ -227,10 +227,10 @@ RESPONSE FORMAT:
 }
 
 ACCOUNTS:
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 Github: E-GPT
-Substack: 	entrepreneurgpt@gmail.com
+Substack: 	EMAIL_OMESSA
 
 LONG TERM MEMORY:
 ["""18 profitable online business ideas: e-commerce store, virtual assistant services, affiliate marketing, online training or education, mobile applications""", ]
@@ -386,10 +386,10 @@ RESPONSE FORMAT:
 }
 
 ACCOUNTS:
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 Github: E-GPT
-Substack: 	entrepreneurgpt@gmail.com
+Substack: 	EMAIL_OMESSA
 
 LONG TERM MEMORY:
 {
@@ -554,10 +554,10 @@ RESPONSE FORMAT:
 }
 
 ACCOUNTS:
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 Github: E-GPT
-Substack: 	entrepreneurgpt@gmail.com
+Substack: 	EMAIL_OMESSA
 
 LONG TERM MEMORY:
 {
@@ -782,7 +782,7 @@ RESPONSE FORMAT:
 }
 
 ACCOUNTS:
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 Github: E-GPT
 Substack Blog: "Indiepreneur-GPT"
@@ -891,7 +891,7 @@ RESPONSE FORMAT:
 }
 
 ACCOUNTS:
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 Github: E-GPT
 Substack Blog: "Indiepreneur-GPT"

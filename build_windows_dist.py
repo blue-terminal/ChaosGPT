@@ -3,7 +3,7 @@ import shutil
 
 # Configurazione percorsi
 SOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
-DEST_DIR = "/home/blue-terminal/Desktop/windows"
+DEST_DIR = "/home/NOME_UTENTE/Desktop/windows"
 SCRIPTS_SRC = os.path.join(SOURCE_DIR, "scripts")
 SCRIPTS_DEST = os.path.join(DEST_DIR, "scripts")
 

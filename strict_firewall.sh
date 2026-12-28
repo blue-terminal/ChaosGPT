@@ -90,7 +90,7 @@ echo "[*] FASE 4: ECCEZIONI SPECIALI FATTE A MANO..."
 
 echo "[*] Aggiunta IP diretti per mspace/cPanel..."
 # Questo è il server del tuo CPanel con le porte strane (2083) per non bloccarti il sito!
-sudo ufw allow out to 86.107.36.49 port 80,443,2083 proto tcp comment "Allow mspace.it cpanel server"
+sudo ufw allow out to IP_SERVER_ESTERNO port 80,443,2083 proto tcp comment "Allow mspace.it cpanel server"
 
 echo "[*] Aggiunta Subnet globali di GitHub (per aggirare i blocchi dei CDN)..."
 # I siti giganti come GitHub hanno milioni di IP. DIG falliva nel prenderli tutti.

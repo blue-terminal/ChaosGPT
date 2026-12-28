@@ -29,7 +29,7 @@ sudo ufw deny 5000/tcp               # Flask dev server
 sudo ufw deny 9090/tcp               # Prometheus
 
 # --- BLOCCA IP SPECIFICO (router Pi-hole precedente) ---
-sudo ufw deny from 192.168.1.53
+sudo ufw deny from IP_PC_2
 
 # --- ATTIVA IL FIREWALL ---
 sudo ufw --force enable

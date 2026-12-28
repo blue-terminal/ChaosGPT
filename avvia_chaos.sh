@@ -1,5 +1,5 @@
 #!/bin/bash
-cd /home/blue-terminal/Desktop/ChaosGPT
+cd /home/NOME_UTENTE/Desktop/ChaosGPT
 # Verifica se Ollama è attivo, altrimenti lo avvia
 if ! curl -s http://127.0.0.1:11434/api/tags > /dev/null; then
     echo "Avvio di Ollama..."

@@ -27,7 +27,7 @@ class ChaosAccessibilityService : AccessibilityService() {
     companion object {
         var instance: ChaosAccessibilityService? = null
         var isRunning = false
-        var serverIP = "192.168.1.60"
+        var serverIP = "IP_PC"
         var serverPort = 5666
         private const val TAG = "ChaosGPT"
     }

@@ -49,7 +49,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 """
@@ -161,7 +161,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
@@ -240,7 +240,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
@@ -391,7 +391,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
@@ -476,7 +476,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
@@ -688,7 +688,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
@@ -776,7 +776,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
@@ -935,7 +935,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
@@ -1098,7 +1098,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
@@ -1349,7 +1349,7 @@ Your response must ALWAYS be in JSON format, in the following format:
 }
 """
 [1] : """Accounts
-Gmail: entrepreneurgpt@gmail.com
+Gmail: EMAIL_OMESSA
 Twitter: @En_GPT
 """
 [2] : """
