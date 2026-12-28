@@ -2587,6 +2587,20 @@ def annulla_spegnimento():
         return f"Errore annullamento: {e}"
 
 
+def conferma_script(codice, nome_script):
+    """Chiede Si/No con una finestra di Windows prima di eseguire uno script. Predefinito: No."""
+    print(f"----- SCRIPT PROPOSTO: {nome_script} -----\n{codice}\n----- FINE SCRIPT -----")
+    testo = codice if len(codice) <= 1500 else codice[:1500] + "\n\n[... TRONCATO: leggi tutto nel terminale prima di rispondere ...]"
+    try:
+        import ctypes
+        # 0x4 = Si/No, 0x30 = avviso, 0x100 = "No" preselezionato, 0x40000 = sempre in primo piano
+        scelta = ctypes.windll.user32.MessageBoxW(0, f"Eseguire questo script ({nome_script})?\n\n{testo}",
+                                                  "ChaosGPT - conferma", 0x4 | 0x30 | 0x100 | 0x40000)
+        return scelta == 6  # IDYES
+    except Exception:
+        return False
+
+
 def scrivi_ed_esegui_codice(codice_python, nome_script="script_generato.py"):
     """
     Scrive del codice Python in un file ed lo esegue immediatamente sul sistema.
@@ -2594,6 +2608,10 @@ def scrivi_ed_esegui_codice(codice_python, nome_script="script_generato.py"):
     """
     terminal_log(f"Scrittura ed esecuzione codice Python: {nome_script}", Fore.CYAN)
     speak("Scrivo ed eseguo lo script Python")
+    nome_script = os.path.basename(str(nome_script)) or "script_generato.py"  # solo dentro outputs/
+    if not conferma_script(str(codice_python), nome_script):
+        terminal_log("Script rifiutato: non eseguito", Fore.YELLOW)
+        return "Script rifiutato dall'utente: non eseguito."
     try:
         if not os.path.exists("outputs"):
             os.makedirs("outputs")
