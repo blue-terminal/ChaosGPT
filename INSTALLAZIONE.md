@@ -28,7 +28,7 @@ pip install ultralytics opencv-python pyautogui requests pillow pytesseract gTTS
 2. Scarica il modello predefinito:
 
 ```powershell
-ollama pull qwen2.5:7b
+ollama pull huihui_ai/dolphin3-abliterated:8b
 ```
 
 3. Verifica che il server risponda su `http://localhost:11434`. Puoi controllare i modelli installati con `ollama list`.
@@ -43,9 +43,9 @@ Le impostazioni principali si trovano vicino all'inizio del file:
 
 | Cosa | Dove | Esempio |
 |---|---|---|
-| Modello Ollama | riga `OLLAMA_MODEL` (circa riga 544) | `"qwen2.5:7b"` |
+| Modello Ollama | riga `OLLAMA_MODEL` (circa riga 544) | `"huihui_ai/dolphin3-abliterated:8b"` |
 | Indirizzo Ollama | riga `OLLAMA_URL` (circa riga 543) | `http://localhost:11434/api/generate` |
-| Percorso di Ollama | funzione che avvia Ollama (circa riga 4640) | `C:\Users\NOME_UTENTE\AppData\Local\Programs\Ollama\ollama.exe` |
+| Percorso di Ollama | funzione che avvia Ollama (circa riga 4640) | `%LOCALAPPDATA%\Programs\Ollama\ollama.exe` |
 | Percorso del browser | lista di `vivaldi.exe` (circa riga 970) | `C:\Users\NOME_UTENTE\AppData\Local\Vivaldi\Application\vivaldi.exe` |
 | Soglie CPU | funzione `wait_for_cpu` | pausa sopra il 90% di CPU |
 

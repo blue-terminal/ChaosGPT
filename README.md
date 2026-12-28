@@ -41,7 +41,7 @@ L'agente è stato di una suite di strumenti locali:
 ---
 
 ## 🛠️ Tecnico dello stack
-* **LLM:** `qwen2.5:7b` (predefinito, tramite Ollama). Alternativa: `huihui_ai/dolphin3-abliterated:8b`, vedi la sezione *Modelli*.
+* **LLM:** `huihui_ai/dolphin3-abliterated:8b` (predefinito, tramite Ollama). Vedi la sezione *Modelli*.
 * **Motore di visione:** Modulo integrato di analisi degli screenshot.
 * **Tempo di esecuzione:** [Ollama](https://ollama.ai/)
 * **Architettura:** Flusso di lavoro agente (autocorrezione e liberazione)
@@ -56,7 +56,7 @@ L'agente è stato di una suite di strumenti locali:
 
 2. **Tira il modello:**
    ```bash
-   ollama pull qwen2.5:7b
+   ollama pull huihui_ai/dolphin3-abliterated:8b
    ```
 
 3. **Installazione completa:** vedi [INSTALLAZIONE.md](INSTALLAZIONE.md) per librerie Python, Tesseract e configurazione.
@@ -67,16 +67,10 @@ L'agente è stato di una suite di strumenti locali:
 
 | Modello | Download | Note |
 |---|---|---|
-| `qwen2.5:7b` | circa 4,7 GB | predefinito, risposte in JSON più affidabili |
-| `huihui_ai/dolphin3-abliterated:8b` | circa 5 GB | versione senza le protezioni del modello originale (*abliterated*) |
+| `huihui_ai/dolphin3-abliterated:8b` | circa 5 GB | predefinito; versione senza le protezioni del modello originale (*abliterated*) |
+| `qwen2.5:7b` | circa 4,7 GB | alternativa con le protezioni, risposte in JSON più affidabili |
 
-Per usare il secondo modello:
-
-```bash
-ollama pull huihui_ai/dolphin3-abliterated:8b
-```
-
-Poi in `smart_chaos.py` commenta la riga `OLLAMA_MODEL = "qwen2.5:7b"` e togli il commento alla riga con `huihui_ai/dolphin3-abliterated:8b`.
+Per usare `qwen2.5:7b` scaricalo con `ollama pull qwen2.5:7b` e cambia la riga `OLLAMA_MODEL` in `smart_chaos.py`.
 
 > [!ATTENZIONE]
 > Un modello *abliterated* non rifiuta le richieste rischiose. Questo agente controlla mouse, tastiera, applicazioni e PowerShell: usalo solo su un PC tuo, e limita i comandi possibili (vedi `parse_voice_command` in `smart_chaos.py`).
