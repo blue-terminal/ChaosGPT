@@ -88,6 +88,8 @@ Guida per Windows 10 e 11. Esegui un comando alla volta.
 
 > [!WARNING]
 > Il programma muove mouse e tastiera, esegue comandi PowerShell e può spegnere il PC se l'obiettivo contiene "spegni" o "riavvia". Per fermarlo chiudi la finestra del terminale: `Ctrl+C` viene ignorato.
+>
+> **Esegue codice senza chiedere conferma.** Il modello può scrivere script Python ed eseguirli subito, con i tuoi stessi permessi: uno script sbagliato può cancellare o modificare file. Anche il testo di una pagina web letta con `web_request` potrebbe spingerlo a farlo. Usalo su un PC di prova o in una macchina virtuale, senza dati importanti.
 
 Configurazione e problemi comuni: [INSTALLAZIONE.md](INSTALLAZIONE.md).
 
