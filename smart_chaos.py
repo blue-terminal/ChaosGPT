@@ -1976,16 +1976,21 @@ _CATEGORIE = {
 _CAT_COLORI = {'persona': (0, 255, 0), 'animale': (0, 200, 255), 'veicolo': (255, 160, 0), 'elettronica': (255, 0, 255),
                'cucina': (0, 255, 255), 'libro': (180, 180, 255), 'oggetto': (200, 200, 200), 'volto': (255, 0, 0)}
 
+_cam_riprova = 0.0
+
 def webcam_live_frame():
     """
     Apre la webcam in tempo reale (finestra visibile), categorizza gli oggetti e restituisce
     una lista di tuple (categoria, etichetta). Se YOLO non c'e', rileva solo i volti.
     """
-    global _cam_cap, _yolo_cached
+    global _cam_cap, _yolo_cached, _cam_riprova
     if _cam_cap is None or not _cam_cap.isOpened():
+        if time.time() < _cam_riprova:
+            return []
         _cam_cap = cv2.VideoCapture(0)
         if not _cam_cap.isOpened():
             _cam_cap = None
+            _cam_riprova = time.time() + 60  # webcam assente: non riprovare a ogni turno
             return []
     ret, frame = _cam_cap.read()
     if not ret or frame is None:
@@ -4714,6 +4719,13 @@ def run_smart_chaos():
                 ]
                 user_objective = auto_missions[turn % len(auto_missions)]
 
+            # WARPIPS: gioca e impara il programma dedicato; ChaosGPT non fa altri clic
+            if 'warpips' in user_objective.lower():
+                if avvia_gioco_warpips():
+                    terminal_log("Warpips: avviato il giocatore. Insegna le carte con F7, poi F8.", Fore.GREEN)
+                time.sleep(5)
+                continue
+
             # WEBCAM IN TEMPO REALE + COMANDI VOCALI (ogni turno)
             _cam_ctx = ""
             try:
@@ -4728,13 +4740,6 @@ def run_smart_chaos():
                 terminal_log(f"COMANDO VOCALE: {_vc} -> {_act_voce if _act_voce else 'ignorato (non consentito)'}", Fore.CYAN)
                 if _act_voce:
                     singolo_operaio(_act_voce)
-
-            # WARPIPS: gioca e impara il programma dedicato; ChaosGPT non fa altri clic
-            if 'warpips' in user_objective.lower():
-                if avvia_gioco_warpips():
-                    terminal_log("Warpips: avviato il giocatore. Insegna le carte con F7, poi F8.", Fore.GREEN)
-                time.sleep(5)
-                continue
 
             # GAME MODE automatica: si attiva da sola se l'obiettivo parla di gioco
             _obj_low_check = user_objective.lower()
