@@ -542,6 +542,10 @@ init_tool_log_db()
 # Porta standard 11434 impostata per Ollama.
 OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
 OLLAMA_MODEL = "qwen2.5:7b"
+# Modello alternativo (non ancora scaricato). Per usarlo: scaricalo con
+#   ollama pull huihui_ai/dolphin3-abliterated:8b
+# poi togli il # dalla riga qui sotto e commenta quella sopra.
+# OLLAMA_MODEL = "huihui_ai/dolphin3-abliterated:8b"
 
 def get_active_model():
     """Rileva automaticamente il modello leggero / uncensored disponibile su Ollama locale."""
