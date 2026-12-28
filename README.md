@@ -95,6 +95,14 @@ Configurazione e problemi comuni: [INSTALLAZIONE.md](INSTALLAZIONE.md).
 
 ---
 
+## 🎮 Versione 5.4: gaming (Warpips)
+
+`gaming_warpips.py` schiera le truppe in Warpips da solo e impara dalle vittorie e dalle sconfitte che gli segni. Si avvia con `AVVIA_GIOCO_WARPIPS.bat`.
+
+Istruzioni: [MANUALE_GAMING.md](MANUALE_GAMING.md).
+
+---
+
 ## 🧩 Modelli
 
 | Modello | Download | Note |

@@ -8,6 +8,8 @@ programma non parte durante il test.
 Esegui con:  python test_smart_chaos.py
 """
 import ast
+import os
+import importlib.util
 import unittest
 import requests
 from colorama import Fore
@@ -81,6 +83,90 @@ class TestModello(unittest.TestCase):
         F["OLLAMA_MODEL"] = "huihui_ai/dolphin3-abliterated:8b"
         F["OLLAMA_URL"] = "http://localhost:11434/api/generate"
         self.assertEqual(F["get_active_model"](), "huihui_ai/dolphin3-abliterated:8b")
+
+
+class _OrologioFinto:
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        return self.t
+
+    def sleep(self, secondi):
+        self.t += secondi
+
+    def strftime(self, formato):
+        return ""
+
+
+@unittest.skipUnless(os.name == "nt", "solo Windows")
+class TestGamingWarpips(unittest.TestCase):
+    """gaming_warpips.py: nessun clic vero, gli eventi vengono solo registrati."""
+
+    AREA = (100, 50, 1000, 600)
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("gaming_warpips", "gaming_warpips.py")
+        self.g = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.g)
+        self.spostamenti, self.clic = [], []
+        self.g.invia = lambda evento: self.clic.append(evento.mi.dwFlags)
+        self.g.sposta = lambda x, y: self.spostamenti.append((x, y))
+        self.g.area_gioco = lambda: self.AREA
+        self.g.nuovo = lambda tasto: False
+        self.g.scrivi = lambda testo: None
+        self.g.time = _OrologioFinto()
+        self.posizioni = {"truppe": [[0.1, 0.9], [0.2, 0.9]], "abilita": [[0.8, 0.9]],
+                          "bersaglio": [0.5, 0.5]}
+        self.memoria = {"pesi": [1.0, 1.0], "vittorie": 0, "sconfitte": 0}
+        self.battaglia = {"piano": [1.0, 1.0], "clic": [0, 0]}
+
+    def giro(self):
+        self.g.giro(self.posizioni, self.memoria, self.battaglia)
+
+    def test_parte_fermo_e_da_fermo_non_clicca(self):
+        self.assertFalse(self.g.stato["attivo"])
+        with self.assertRaises(self.g.Interrotto):
+            self.giro()
+        self.assertEqual(self.clic, [])
+
+    def test_fuori_da_warpips_non_clicca(self):
+        self.g.stato["attivo"] = True
+        self.g.area_gioco = lambda: None
+        with self.assertRaises(self.g.Interrotto):
+            self.giro()
+        self.assertEqual((self.clic, self.spostamenti), ([], []))
+
+    def test_clicca_le_carte_e_il_bersaglio(self):
+        self.g.stato["attivo"] = True
+        self.giro()
+        self.assertTrue(set(self.spostamenti[:2]) <= {(200, 590), (300, 590)})
+        self.assertEqual(self.spostamenti[2:], [(900, 590), (600, 350)])
+        self.assertEqual(sum(self.battaglia["clic"]), 2)
+        self.assertEqual(self.clic, [self.g.MOUSEEVENTF_LEFTDOWN, self.g.MOUSEEVENTF_LEFTUP] * 4)
+
+    def test_cambio_finestra_durante_un_clic_rilascia_il_mouse(self):
+        self.g.stato["attivo"] = True
+        self.g.area_gioco = lambda: None if self.clic else self.AREA
+        with self.assertRaises(self.g.Interrotto):
+            self.giro()
+        self.assertEqual(self.clic, [self.g.MOUSEEVENTF_LEFTDOWN, self.g.MOUSEEVENTF_LEFTUP])
+
+    def test_vittoria_premia_e_sconfitta_penalizza_la_carta_piu_usata(self):
+        for vinto, confronto in ((True, self.assertGreater), (False, self.assertLess)):
+            memoria = {"pesi": [1.0, 1.0], "vittorie": 0, "sconfitte": 0}
+            self.assertTrue(self.g.impara_esito(memoria, {"clic": [9, 1]}, vinto))
+            confronto(memoria["pesi"][0], memoria["pesi"][1])
+        self.assertFalse(self.g.impara_esito(self.memoria, {"clic": [0, 0]}, True))
+        self.assertEqual(self.memoria["pesi"], [1.0, 1.0])
+
+    def test_f3_durante_il_gioco_ferma_i_clic(self):
+        self.g.stato["attivo"] = True
+        self.g.nuovo = lambda tasto: tasto == "perso"
+        with self.assertRaises(self.g.Interrotto):
+            self.giro()
+        self.assertIs(self.g.stato["esito"], False)
+        self.assertEqual(self.clic, [])
 
 
 if __name__ == "__main__":

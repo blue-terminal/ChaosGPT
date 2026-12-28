@@ -1,5 +1,5 @@
 # ==============================================================================
-# 💀 CHAOS GPT - SMART CHAOS CORE v5.3 (EDIZIONE ENCICLOPEDICA) 💀
+# 💀 CHAOS GPT - SMART CHAOS CORE v5.4 (EDIZIONE ENCICLOPEDICA + GAMING) 💀
 # --- INDICE RAPIDO PER TROVARE IL CODICE: ---
 # 📍 FASE 1: Fondamenta (Import e Config) [Linea 18]
 # 📍 FASE 2: Memoria Globale [Linea 88]
