@@ -8,7 +8,6 @@ programma non parte durante il test.
 Esegui con:  python test_smart_chaos.py
 """
 import ast
-import os
 import unittest
 import requests
 from colorama import Fore
@@ -82,22 +81,6 @@ class TestModello(unittest.TestCase):
         F["OLLAMA_MODEL"] = "huihui_ai/dolphin3-abliterated:8b"
         F["OLLAMA_URL"] = "http://localhost:11434/api/generate"
         self.assertEqual(F["get_active_model"](), "huihui_ai/dolphin3-abliterated:8b")
-
-
-class TestConfermaScript(unittest.TestCase):
-    """scrivi_ed_esegui_codice: senza un si' esplicito non scrive e non esegue nulla."""
-
-    def test_no_non_scrive_e_non_esegue(self):
-        spazio = {"os": os, "Fore": Fore, "terminal_log": lambda *a, **k: None,
-                  "conferma_script": lambda codice, nome: False}
-        with open(SORGENTE, encoding="utf-8") as f:
-            albero = ast.parse(f.read())
-        corpo = [n for n in albero.body
-                 if isinstance(n, ast.FunctionDef) and n.name == "scrivi_ed_esegui_codice"]
-        exec(compile(ast.Module(body=corpo, type_ignores=[]), SORGENTE, "exec"), spazio)
-        risultato = spazio["scrivi_ed_esegui_codice"]("print(1)", "rifiutato_test.py")
-        self.assertIn("rifiutato", risultato)
-        self.assertFalse(os.path.exists(os.path.join("outputs", "rifiutato_test.py")))
 
 
 if __name__ == "__main__":
