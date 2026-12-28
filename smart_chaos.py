@@ -3770,6 +3770,7 @@ def ai_decision(context, history):
         f"- open_app(app_name): open Windows app\n"
         f"- search_and_learn(topic): search Google and learn\n"
         f"- web_request(url): HTTP GET a web page, returns status and first 500 chars\n"
+        f"- scrivi_ed_esegui_codice(codice_python): write a short Python script and run it, returns its output\n"
         f"- open_vivaldi(query_or_url): open URL in browser\n"
         f"- browse_and_read_page(query_or_url,scroll_steps): read current page\n"
         f"- generate_report(topic): save findings to report file\n"
