@@ -386,13 +386,13 @@ Esiste anche una **modalità gioco** (`_jda_turbo_play`, riga 379) che salta il 
 
 | Sintomo | Causa probabile | Cosa controllare |
 |---|---|---|
-| `Ollama non disponibile` | Il server non è partito | Lancia `ollama serve` a mano; controlla `http://127.0.0.1:11434` nel browser |
+| `Ollama non disponibile` | Il server non è partito | Lancia `ollama serve` a mano; controlla `http://localhost:11434` nel browser |
 | `Errore scroll mouse` / `Click fallito` | pyautogui non ha accesso al mouse, o la finestra è in un'altra modalità | Prova a muovere il mouse a mano; verifica che non ci siano altri programmi che bloccano input |
 | L'IA non usa il tuo comando | Manca la voce in `ai_goals` | Vedi passo 4 della §6 |
 | Nessuna azione eseguita (nessun `AZIONE Eseguita`) | Nome del comando diverso (`click_mouse` invece di `click`) | Il nome nel JSON deve essere quello del `cmd ==` in `singolo_operaio`. Il file non stampa un avviso per i comandi sconosciuti: semplicemente non fa nulla |
 | Il programma parte ma niente scritto nel log | Errore silenzioso in una funzione | Guarda il terminale; molte funzioni catturano l'errore e restituiscono un testo |
 | `Errore tabella tool_logs` | `agent_memory.db` non scrivibile | Chiudi altri programmi che lo usano |
-| Errore di percorso Tesseract o Ollama | Percorsi scritti a mano (es. `C:\Users\BLUE-TERMINAL\...`) | Sostituisci con il tuo percorso (vedi §10) |
+| Errore di percorso Tesseract o Ollama | Percorsi scritti a mano (es. `C:\Users\NOME_UTENTE\...`) | Sostituisci con il tuo percorso (vedi §10) |
 
 Per diagnosticare, leggi il file `smart_chaos.log` e il `ragionamento.log` nella stessa cartella.
 
@@ -406,7 +406,7 @@ Queste note sono oggettive e servono a non sorprenderti:
 
 2. **`ai_decision` è definita due volte.** Una alla riga 3201 e una alla riga 3449. In Python vince l'ultima definizione, quindi quella attiva è la seconda. Se modifichi la prima, non cambierà nulla. Puoi eliminarla in sicurezza dopo aver fatto un backup.
 
-3. **Percorsi scritti a mano.** Il file contiene percorsi dell'utente specifico (es. `C:\Users\BLUE-TERMINAL\AppData\Local\Vivaldi\...`, riga 964, e Ollama alla riga 4558). Se usi il programma su un altro PC, cambiali o rendili relativi.
+3. **Percorsi scritti a mano.** Il file contiene percorsi dell'utente specifico (es. `C:\Users\NOME_UTENTE\AppData\Local\Vivaldi\...`, riga 964, e Ollama alla riga 4558). Se usi il programma su un altro PC, cambiali o rendili relativi.
 
 4. **Funzioni che controllano il PC.** Il file può muovere il mouse, premere tasti, spegnere o riavviare il computer (`spegni_pc`, riga 2410), eseguire comandi PowerShell (`execute_windows_cmd`) e scrivere ed eseguire codice generato dall'IA (`scrivi_ed_esegui_codice`, riga 2477). Un errore del modello può avere effetti reali. Testa sempre con `forza=False` e un ritardo. Attenzione: alla riga 458 il file imposta `pyautogui.FAILSAFE = False`, quindi **spostare il mouse nell'angolo dello schermo NON ferma il programma**. Per fermarlo usa la chiusura della finestra del terminale o il Ctrl+C nel terminale.
 

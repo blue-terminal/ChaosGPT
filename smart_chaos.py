@@ -540,7 +540,7 @@ init_tool_log_db()
 # ------------------------------------------------------------------------------
 
 # Porta standard 11434 impostata per Ollama.
-OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
+OLLAMA_URL = "http://localhost:11434/api/generate"
 OLLAMA_MODEL = "qwen2.5:7b"
 # Modello alternativo (non ancora scaricato). Per usarlo: scaricalo con
 #   ollama pull huihui_ai/dolphin3-abliterated:8b
@@ -551,7 +551,7 @@ def get_active_model():
     """Rileva automaticamente il modello leggero / uncensored disponibile su Ollama locale."""
     global OLLAMA_MODEL
     try:
-        r = requests.get("http://127.0.0.1:11434/api/tags", timeout=1).json()
+        r = requests.get("http://localhost:11434/api/tags", timeout=1).json()
         models = [m.get("name") for m in r.get("models", [])]
         if models:
             # Lista di preferenza per modelli leggeri ed uncensored
@@ -967,7 +967,7 @@ def get_vivaldi_path():
     """Trova il percorso dell'eseguibile Vivaldi su Windows."""
     paths = [
         os.path.expandvars(r"%LOCALAPPDATA%\Vivaldi\Application\vivaldi.exe"),
-        r"C:\Users\BLUE-TERMINAL\AppData\Local\Vivaldi\Application\vivaldi.exe",
+        r"C:\Users\NOME_UTENTE\AppData\Local\Vivaldi\Application\vivaldi.exe",
         r"C:\Program Files\Vivaldi\Application\vivaldi.exe",
         r"C:\Program Files (x86)\Vivaldi\Application\vivaldi.exe"
     ]
@@ -1245,7 +1245,7 @@ def browse_and_read_page(query_or_url="tecnologia", scroll_steps=3):
 def ensure_ollama_alive():
     """Verifica lo stato del server locale Ollama e tenta di riavviarlo se non risponde."""
     try:
-        r = requests.get("http://127.0.0.1:11434", timeout=2)
+        r = requests.get("http://localhost:11434", timeout=2)
         if r.status_code == 200:
             return "Ollama Server: ATTIVO"
     except Exception:
@@ -2295,7 +2295,7 @@ def apri_file(percorso):
                 os.path.expanduser("~/Desktop"),
                 os.path.expanduser("~/Documents"),
                 os.path.expanduser("~/Downloads"),
-                "C:\\Users\\BLUE-TERMINAL\\Desktop"
+                "C:\\Users\\NOME_UTENTE\\Desktop"
             ]:
                 candidate = os.path.join(base, percorso)
                 if os.path.exists(candidate):
@@ -2326,7 +2326,7 @@ def leggi_file(percorso, max_chars=3000):
                 os.path.expanduser("~/Desktop"),
                 os.path.expanduser("~/Documents"),
                 os.path.expanduser("~/Downloads"),
-                "C:\\Users\\BLUE-TERMINAL\\Desktop"
+                "C:\\Users\\NOME_UTENTE\\Desktop"
             ]:
                 candidate = os.path.join(base, percorso)
                 if os.path.exists(candidate):
@@ -2486,8 +2486,8 @@ def cerca_file(pattern, cartella=None):
                 os.path.expanduser("~/Desktop"),
                 os.path.expanduser("~/Documents"),
                 os.path.expanduser("~/Downloads"),
-                "C:\\Users\\BLUE-TERMINAL\\Desktop",
-                "C:\\Users\\BLUE-TERMINAL\\Documents",
+                "C:\\Users\\NOME_UTENTE\\Desktop",
+                "C:\\Users\\NOME_UTENTE\\Documents",
             ]
 
         for cart in cartelle:
@@ -3748,7 +3748,7 @@ def ai_decision(context, history):
         # M4: Ara e semina un nuovo campo
         game_sequence = [
             # --- M1: AVVIO GIOCO E TUTORIAL ---
-            ("open_app", {"app_name": r"C:\Users\blue-terminal\Epic Games\FarmingSimulator22\FarmingSimulator2022.exe"}, 20),
+            ("open_app", {"app_name": r"C:\Users\NOME_UTENTE\Epic Games\FarmingSimulator22\FarmingSimulator2022.exe"}, 20),
             ("press", {"key": "enter"}, 8),
             ("press", {"key": "enter"}, 12),
             ("read_screen", {}, 3),
@@ -4295,8 +4295,8 @@ def singolo_operaio(decision):
         elif cmd == 'shell':
             cmd_line = decision.get('command_line', decision.get('cmd_line', 'whoami'))
             res = subprocess.check_output(cmd_line, shell=True, stderr=subprocess.STDOUT, timeout=15, text=True)
-        elif cmd == 'brute_force': res = brute_force_attack(decision.get('target', '127.0.0.1'))
-        elif cmd == 'scan_ports': res = scan_ports(decision.get('target', '127.0.0.1'))
+        elif cmd == 'brute_force': res = brute_force_attack(decision.get('target', 'localhost'))
+        elif cmd == 'scan_ports': res = scan_ports(decision.get('target', 'localhost'))
         elif cmd == 'capture': res = capture_screen()
         elif cmd == 'malwere': res = news_malwere()
         elif cmd == 'hacker_attack': res = launch_all_tools()
@@ -4624,7 +4624,7 @@ def run_smart_chaos():
     # 2. AVVIO AUTOMATICO OLLAMA — controlla se gira, se no lo avvia
     _ollama_running = False
     try:
-        requests.get("http://127.0.0.1:11434", timeout=2)
+        requests.get("http://localhost:11434", timeout=2)
         _ollama_running = True
         terminal_log("Ollama gia` in esecuzione!", Fore.GREEN)
     except Exception:
@@ -4637,7 +4637,7 @@ def run_smart_chaos():
             _ollama_paths = [
                 os.path.expandvars(r"%LOCALAPPDATA%\Programs\Ollama\ollama.exe"),
                 os.path.expandvars(r"%PROGRAMFILES%\Ollama\ollama.exe"),
-                r"C:\Users\blue-terminal\AppData\Local\Programs\Ollama\ollama.exe",
+                r"C:\Users\NOME_UTENTE\AppData\Local\Programs\Ollama\ollama.exe",
             ]
             _started = False
             for _op in _ollama_paths:
@@ -4652,7 +4652,7 @@ def run_smart_chaos():
         for _wait_i in range(10):
             time.sleep(3)
             try:
-                requests.get("http://127.0.0.1:11434", timeout=2)
+                requests.get("http://localhost:11434", timeout=2)
                 _ollama_running = True
                 terminal_log("Ollama server pronto!", Fore.GREEN)
                 break
@@ -4833,7 +4833,7 @@ def run_smart_chaos():
             try:
                 import requests as _rq
                 _think_prompt = f"{user_objective}. Cosa fai? 1 frase."
-                _rsp = _rq.post("http://127.0.0.1:11434/api/generate",
+                _rsp = _rq.post("http://localhost:11434/api/generate",
                     json={"model":"qwen2.5:7b","prompt":_think_prompt,"stream":False,
                           "options":{"num_ctx":256,"temperature":0.8,"num_predict":40,"num_thread":4,"num_gpu":0}},
                     timeout=20)
@@ -4874,10 +4874,10 @@ def run_smart_chaos():
                 actions = [{"cmd": "open_explorer"}, {"cmd": "cerca_file", "pattern": "*.txt"}]
                 if 'crea' in _obj:
                     _fname = _what.replace("crea","").replace("file","").replace("cartella","").strip() or "nuovo"
-                    actions = [{"cmd": "windows_cmd", "command": f"echo ChaosGPT > C:\\Users\\blue-terminal\\Desktop\\{_fname}.txt"}]
+                    actions = [{"cmd": "windows_cmd", "command": f"echo ChaosGPT > C:\\Users\\NOME_UTENTE\\Desktop\\{_fname}.txt"}]
                 elif 'cartella' in _obj or 'folder' in _obj:
                     _fname = _what.replace("crea","").replace("cartella","").replace("folder","").strip() or "NuovaCartella"
-                    actions = [{"cmd": "windows_cmd", "command": f"mkdir C:\\Users\\blue-terminal\\Desktop\\{_fname}"}]
+                    actions = [{"cmd": "windows_cmd", "command": f"mkdir C:\\Users\\NOME_UTENTE\\Desktop\\{_fname}"}]
             elif any(w in _obj for w in ['youtube', 'video', 'musica']):
                 _what = user_objective.replace("youtube","").replace("video","").replace("musica","").strip()
                 actions = [{"cmd": "open_vivaldi", "query_or_url": f"https://www.youtube.com/results?search_query={_what.replace(' ','+')}"}]
@@ -4902,9 +4902,9 @@ def run_smart_chaos():
                     [{"cmd": "vision_analyze"}, {"cmd": "percepisci_e_rispondi"}],
                     [{"cmd": "open_app", "app_name": random.choice(["notepad","calc","mspaint","cmd"])}],
                     [{"cmd": "search_and_learn", "topic": user_objective}],
-                    [{"cmd": "windows_cmd", "command": "dir C:\\Users\\blue-terminal\\Desktop"}],
-                    [{"cmd": "windows_cmd", "command": f"echo ChaosGPT was here > C:\\Users\\blue-terminal\\Desktop\\chaos_{random.randint(1,999)}.txt"}],
-                    [{"cmd": "windows_cmd", "command": "mkdir C:\\Users\\blue-terminal\\Desktop\\ChaosGPT_Files 2>nul"}],
+                    [{"cmd": "windows_cmd", "command": "dir C:\\Users\\NOME_UTENTE\\Desktop"}],
+                    [{"cmd": "windows_cmd", "command": f"echo ChaosGPT was here > C:\\Users\\NOME_UTENTE\\Desktop\\chaos_{random.randint(1,999)}.txt"}],
+                    [{"cmd": "windows_cmd", "command": "mkdir C:\\Users\\NOME_UTENTE\\Desktop\\ChaosGPT_Files 2>nul"}],
                     [{"cmd": "scan_pc"}],
                     [{"cmd": "open_explorer"}],
                     [{"cmd": "hotkey", "keys": ["alt", "tab"]}, {"cmd": "read_screen"}],
