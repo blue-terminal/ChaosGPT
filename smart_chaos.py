@@ -151,16 +151,18 @@ def _voice_listener_thread():
     try:
         import speech_recognition as sr
         recognizer = sr.Recognizer()
-        recognizer.energy_threshold = 300
+        recognizer.energy_threshold = 150          # più sensibile (prima 300)
         recognizer.dynamic_energy_threshold = True
+        recognizer.dynamic_energy_ratio = 1.5      # adatta la soglia più in fretta
+        recognizer.pause_threshold = 0.6           # chiude la frase dopo una pausa più breve
         mic = sr.Microphone()
         _voice_listening = True
         print(f"{Fore.CYAN}[VOICE] Ascolto comandi vocali attivo...{Style.RESET_ALL}")
         while _voice_listening:
             try:
                 with mic as source:
-                    recognizer.adjust_for_ambient_noise(source, duration=0.5)
-                    audio = recognizer.listen(source, timeout=5, phrase_time_limit=10)
+                    recognizer.adjust_for_ambient_noise(source, duration=1.0)
+                    audio = recognizer.listen(source, timeout=8, phrase_time_limit=15)
                 text = recognizer.recognize_google(audio, language='it-IT')
                 if text and len(text.strip()) > 2:
                     print(f"{Fore.CYAN}[VOICE] Comando: {text}{Style.RESET_ALL}")
@@ -192,6 +194,268 @@ os.environ['PYGAME_HIDE_SUPPORT_PROMPT'] = 'hide'
 init(autoreset=True)
 # Inizializza l'audio se il sistema lo ha spento.
 if not pygame.mixer.get_init(): pygame.mixer.init()
+
+# === EFFETTO SCOREGGIA ===
+_FART_SOUND_PATH = os.path.join(os.path.dirname(__file__), 'sounds', 'scoreggia.wav')
+_fart_counter = 0
+
+def fart_effect():
+    """Effetto scoreggia casuale con suono"""
+    global _fart_counter
+    _fart_counter += 1
+    try:
+        if os.path.exists(_FART_SOUND_PATH):
+            snd = pygame.mixer.Sound(_FART_SOUND_PATH)
+            snd.set_volume(0.7)
+            snd.play()
+        fart_msgs = [
+            "PRRRRRT! 💨", "BRAAAAP! 💨💨", "pffffff... 💨",
+            "THOOOM! 💨💨💨", "prot prot prot 💨", "SPLAT! 💨",
+            "frrrrrp! 💨", "BOOM SCOREGGIA! 💨💨💨"
+        ]
+        import random as _rnd
+        msg = _rnd.choice(fart_msgs)
+        print(f"\033[93m{msg}\033[0m")
+    except Exception:
+        pass
+
+_jda_step_g = 0
+_jda_last_frame = None
+_jda_learned = {'interact': 0, 'move': 0, 'jump': 0, 'ragdoll': 0, 'explore': 0}
+_jda_cv_log = []
+_jda_adapt_weights = {}
+_cv_input_text = ""
+_cv_user_objective = ""
+_cv_draw_texts = []  # testi "matita" da disegnare sull'overlay
+_JDA_LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jda_learn_log.json')
+
+def _jda_save_log():
+    try:
+        import json
+        with open(_JDA_LOG_FILE, 'w') as f:
+            json.dump({'log': _jda_cv_log[-500:], 'weights': _jda_adapt_weights, 'learned': _jda_learned}, f)
+    except: pass
+
+def _jda_load_log():
+    global _jda_cv_log, _jda_adapt_weights, _jda_learned
+    try:
+        import json
+        if os.path.exists(_JDA_LOG_FILE):
+            with open(_JDA_LOG_FILE) as f:
+                d = json.load(f)
+            _jda_cv_log = d.get('log', [])
+            _jda_adapt_weights = d.get('weights', {})
+            prev = d.get('learned', {})
+            if prev: _jda_learned = prev
+            terminal_log(f"Caricati {len(_jda_cv_log)} record apprendimento", Fore.YELLOW)
+    except: pass
+
+def _jda_idle_learn():
+    global _jda_adapt_weights
+    import psutil
+    if psutil.cpu_percent(interval=0.3) > 40: return
+    if len(_jda_cv_log) < 20: return
+    terminal_log("IDLE LEARN: analizzo...", Fore.YELLOW)
+    good, bad = {}, {}
+    for e in _jda_cv_log:
+        k, mot, obj = e.get('key','w'), e.get('mot',0), e.get('obj',False)
+        if mot > 3: good[k] = good.get(k,0) + 1
+        elif mot < 1: bad[k] = bad.get(k,0) + 1
+        if obj and k in ('e','f'): good[k] = good.get(k,0) + 2
+    for k in set(list(good) + list(bad)):
+        _jda_adapt_weights[k] = max(0.1, min(3.0, (good.get(k,0)+1)/(bad.get(k,0)+1)))
+    terminal_log(f"PESI: {_jda_adapt_weights}", Fore.GREEN)
+    _jda_save_log()
+
+_jda_load_log()
+
+def _jda_cv_full(turn_num):
+    """CV completa: analizza schermo + mostra overlay con quadrati colorati"""
+    import numpy as np
+    global _jda_last_frame
+    try:
+        screen = pyautogui.screenshot()
+        frame = np.array(screen)
+        bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
+        h, w = gray.shape
+        hsv = cv2.cvtColor(frame, cv2.COLOR_RGB2HSV)
+        # Zone: centro, sinistra, destra
+        c_g = gray[h//3:2*h//3, w//3:2*w//3]
+        l_g = gray[h//3:2*h//3, :w//3]
+        r_g = gray[h//3:2*h//3, 2*w//3:]
+        ec = float(np.sum(cv2.Canny(c_g,40,120)>0))/max(c_g.size,1)*100
+        el = float(np.sum(cv2.Canny(l_g,40,120)>0))/max(l_g.size,1)*100
+        er = float(np.sum(cv2.Canny(r_g,40,120)>0))/max(r_g.size,1)*100
+        bri = float(np.mean(gray))
+        # Movimento
+        mot = 0.0
+        if _jda_last_frame is not None and _jda_last_frame.shape == gray.shape:
+            mot = float(np.mean(cv2.absdiff(_jda_last_frame, gray)))
+        _jda_last_frame = gray
+        # Colori
+        c_hsv = hsv[h//3:2*h//3, w//3:2*w//3]
+        rp = float(np.sum(cv2.inRange(c_hsv,np.array([0,100,100]),np.array([10,255,255]))>0))/max(c_hsv.shape[0]*c_hsv.shape[1],1)*100
+        gp = float(np.sum(cv2.inRange(c_hsv,np.array([35,80,80]),np.array([85,255,255]))>0))/max(c_hsv.shape[0]*c_hsv.shape[1],1)*100
+        # --- OVERLAY con quadrati colorati ---
+        ov = bgr.copy()
+        edges_f = cv2.Canny(gray, 50, 150)
+        cnts, _ = cv2.findContours(edges_f, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        n = 0
+        for cnt in cnts:
+            x,y,cw,ch = cv2.boundingRect(cnt)
+            if 1500 < cw*ch < 120000:
+                cx,cy = x+cw//2, min(y+ch//2, h-1)
+                px = hsv[cy, min(cx,w-1)]
+                hu, sa = int(px[0]), int(px[1])
+                if sa < 40: col,lb = (200,200,200),"MURO"
+                elif hu<=10 or hu>=170: col,lb = (0,0,255),"DANGER"
+                elif 35<=hu<=85: col,lb = (0,255,0),"ITEM"
+                elif 10<hu<25: col,lb = (0,255,255),"NPC"
+                elif 100<=hu<=130: col,lb = (255,100,0),"WATER"
+                else: col,lb = (255,0,255),"???"
+                cv2.rectangle(ov,(x,y),(x+cw,y+ch),col,2)
+                cv2.putText(ov,lb,(x,max(y-5,12)),cv2.FONT_HERSHEY_SIMPLEX,0.45,col,1)
+                n += 1
+                if n > 35: break
+        # HUD in alto
+        cv2.rectangle(ov,(0,0),(420,75),(0,0,0),-1)
+        cv2.putText(ov,f"ChaosGPT T{turn_num} | OBJ:{n} MOT:{mot:.0f}",(8,22),cv2.FONT_HERSHEY_SIMPLEX,0.55,(0,255,0),2)
+        cv2.putText(ov,f"L:{el:.0f}% C:{ec:.0f}% R:{er:.0f}% Lum:{bri:.0f}",(8,45),cv2.FONT_HERSHEY_SIMPLEX,0.45,(0,200,200),1)
+        cv2.putText(ov,f"R:{rp:.1f}% G:{gp:.1f}% Learn:{_jda_learned}",(8,65),cv2.FONT_HERSHEY_SIMPLEX,0.4,(0,150,255),1)
+        # Testi "matita" sull'overlay
+        global _cv_draw_texts
+        import random as _rdraw
+        for dt in _cv_draw_texts[-5:]:
+            tx, ty, txt, col = dt
+            cv2.putText(ov, txt, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.7, col, 2)
+        # Barra input obiettivo in basso
+        global _cv_input_text, _cv_user_objective
+        import numpy as _np2
+        bar_h = 40
+        bar = _np2.zeros((bar_h, w, 3), dtype=_np2.uint8)
+        bar[:] = (30, 20, 60)
+        cv2.putText(bar, f"OBIETTIVO> {_cv_input_text}_", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 100), 2)
+        if _cv_user_objective:
+            cv2.putText(bar, f"[{_cv_user_objective[:40]}]", (w-400, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (100, 100, 255), 1)
+        ov_with_bar = _np2.vstack([ov, bar])
+        disp = cv2.resize(ov_with_bar, (w//2, (h+bar_h)//2))
+        cv2.imshow("ChaosGPT Vision", disp)
+        key = cv2.waitKey(1) & 0xFF
+        if key == 27:  # ESC = esci
+            pass
+        elif key == 13:  # INVIO
+            txt = _cv_input_text.strip()
+            if txt.startswith("scrivi:") or txt.startswith("disegna:"):
+                msg = txt.split(":",1)[1].strip()
+                import random as _rnd
+                _cv_draw_texts.append((_rnd.randint(50,w-300), _rnd.randint(100,h-100), msg, (0,255,255)))
+                terminal_log(f"MATITA: {msg}", Fore.YELLOW)
+                _cv_input_text = ""
+            elif txt:
+                _cv_user_objective = txt
+                terminal_log(f"NUOVO OBIETTIVO: {_cv_user_objective}", Fore.GREEN)
+                _cv_input_text = ""
+        elif key == 8:  # BACKSPACE
+            _cv_input_text = _cv_input_text[:-1]
+        elif 32 <= key <= 126:  # Carattere stampabile
+            _cv_input_text += chr(key)
+        return {'ec':ec,'el':el,'er':er,'bri':bri,'mot':mot,'rp':rp,'gp':gp,
+                'obj':ec>5,'bl':el>15,'br':er>15,'still':mot<2.0}
+    except Exception as e:
+        terminal_log(f"CV err: {e}", Fore.RED)
+        return None
+
+def _jda_smart_move(cv):
+    import random as _r
+    if cv is None: return _r.choice([('w',2),('a',1),('d',1),('space',0),('e',0)])
+    if cv['still']: return _r.choice([('space',0),('a',2),('d',2),('s',1),('r',0)])
+    if cv['obj'] and cv['ec']>8: return _r.choice([('e',0),('f',0),('e',0),('w',1)])
+    if cv['bl'] and not cv['br']: return ('d',_r.randint(1,3))
+    if cv['br'] and not cv['bl']: return ('a',_r.randint(1,3))
+    if cv['rp']>3: return _r.choice([('r',0),('space',0),('s',2),('w',3)])
+    if cv['gp']>5: return _r.choice([('w',3),('e',0),('w',2)])
+    if cv['bri']<80: return _r.choice([('w',1),('space',0),('e',0)])
+    return _r.choice([('w',2),('w',3),('a',1),('d',1),('space',0)])
+
+def _jda_turbo_play(turn, history, agent_memory):
+    global _jda_step_g, _jda_learned, _jda_cv_log, _jda_adapt_weights
+    import random as _r
+    import psutil
+    ram = psutil.virtual_memory().percent
+    if ram > 92: time.sleep(2)
+    cv = _jda_cv_full(turn)
+    base_moves = [
+        ('w',1),('space',0),('e',0),('w',1),('a',1),('w',1),
+        ('space',0),('f',0),('d',1),('w',1),('e',0),('r',0),
+        ('space',0),('w',1),('e',0),('w',1),('space',0),
+        ('a',1),('w',1),('space',0),('e',0),('f',0),
+        ('d',1),('w',1),('r',0),('space',0),('w',1),
+        ('b',0),('escape',0),('w',1),('space',0),('e',0),('x',0),
+    ]
+    if cv:
+        k, h = _jda_smart_move(cv)
+        # Pesi adattati: se un tasto ha peso alto, usalo di piu
+        if _jda_adapt_weights and _r.random() < 0.3:
+            best = max(_jda_adapt_weights, key=_jda_adapt_weights.get)
+            if _jda_adapt_weights[best] > 1.5:
+                k = best
+                h = _r.randint(0, 2)
+        tag = f"CV:obj={cv['obj']} mot={cv['mot']:.0f}"
+    elif _r.random() < 0.2:
+        k, h = _r.choice([('w',3),('a',2),('d',2),('s',1),('space',0),('e',0),('r',0),('f',0)])
+        tag = "RND"
+    else:
+        k, h = base_moves[_jda_step_g % len(base_moves)]
+        tag = "SEQ"
+    terminal_log(f"T{turn} | TASTO:{k} {h}s | {tag} | RAM:{ram:.0f}%", Fore.CYAN)
+    if h > 0:
+        pyautogui.keyDown(k)
+        time.sleep(min(h, 1))
+        pyautogui.keyUp(k)
+    else:
+        pyautogui.press(k)
+        time.sleep(0.03)
+    _jda_step_g += 1
+    cat = 'move' if k in ('w','a','s','d') else 'jump' if k=='space' else 'interact' if k in ('e','f','b') else 'ragdoll' if k=='r' else 'explore'
+    _jda_learned[cat] = _jda_learned.get(cat,0) + 1
+    # === MOVIMENTI MOUSE: piu click ===
+    sw, sh = pyautogui.size()
+    mouse_action = _r.random()
+    if mouse_action < 0.15:
+        pyautogui.moveRel(_r.randint(-300,300), _r.randint(-150,150), duration=0.12)
+    elif mouse_action < 0.45:
+        pyautogui.click()
+    elif mouse_action < 0.60:
+        pyautogui.rightClick()
+    elif mouse_action < 0.70:
+        pyautogui.scroll(_r.choice([-3,-2,2,3]))
+    elif mouse_action < 0.80:
+        pyautogui.click()
+        time.sleep(0.05)
+        pyautogui.click()
+    elif mouse_action < 0.90:
+        pyautogui.moveRel(_r.choice([-400,400]), _r.randint(-50,50), duration=0.1)
+        pyautogui.click()
+    # Salva ogni azione + dati CV nel log
+    entry = {'t': turn, 'key': k, 'hold': h, 'cat': cat, 'mouse': round(mouse_action,2)}
+    if cv:
+        entry['mot'] = cv['mot']
+        entry['obj'] = cv['obj']
+        entry['ec'] = cv['ec']
+        entry['bri'] = cv['bri']
+    _jda_cv_log.append(entry)
+    if _r.random() < 0.1: fart_effect()
+    # Ogni 50 turni: apprendimento in RAM (no disco)
+    if turn % 50 == 0:
+        _jda_idle_learn()
+        terminal_log(f"LEARN: {_jda_learned} | log:{len(_jda_cv_log)} | RAM", Fore.YELLOW)
+    # Salva su disco solo ogni 200 turni
+    if turn % 200 == 0:
+        _jda_save_log()
+    history.append(f"T{turn}:jda_{k}")
+    if len(history) > 10: del history[:-10]
+
 # Disabilita il blocco failsafe per permettere il movimento libero del mouse.
 pyautogui.FAILSAFE = False
 # Tempo minimo tra i movimenti del mouse (per fluidità estrema).
@@ -277,7 +541,7 @@ init_tool_log_db()
 
 # Porta standard 11434 impostata per Ollama.
 OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
-OLLAMA_MODEL = "qwen2.5:0.5b"
+OLLAMA_MODEL = "qwen2.5:7b"
 
 def get_active_model():
     """Rileva automaticamente il modello leggero / uncensored disponibile su Ollama locale."""
@@ -287,7 +551,7 @@ def get_active_model():
         models = [m.get("name") for m in r.get("models", [])]
         if models:
             # Lista di preferenza per modelli leggeri ed uncensored
-            preferred = ["qwen2.5:1.5b", "qwen2.5:3b", "qwen2.5:0.5b", "tinydolphin", "dolphin-phi", "llama2-uncensored", "mistral-uncensored", "tinyllama", "orca-mini"]
+            preferred = ["qwen2.5:7b", "qwen2.5:3b", "qwen2.5:1.5b", "qwen2.5:0.5b", "tinydolphin", "dolphin-phi", "llama2-uncensored", "mistral-uncensored", "tinyllama", "orca-mini"]
             for pref in preferred:
                 for m in models:
                     if pref in m.lower():
@@ -734,6 +998,23 @@ def open_vivaldi(query_or_url=""):
         return f"Vivaldi avviato su: {target_url}"
     except Exception as e:
         return f"Errore avvio Vivaldi: {e}"
+
+def web_request(url):
+    """
+    Richiesta HTTP GET semplice a un URL http/https.
+    Restituisce stato e primi 500 caratteri della risposta. Nessun invio di dati.
+    """
+    import requests as _req
+    url_str = str(url).strip()
+    if not url_str.startswith(('http://', 'https://')):
+        return "Errore: URL non valido (serve http:// o https://)."
+    terminal_log(f"Richiesta web GET: {url_str}", Fore.CYAN)
+    try:
+        r = _req.get(url_str, timeout=8, headers={"User-Agent": "SmartChaosAgent/1.0"})
+        testo = r.text[:500].replace("\n", " ")
+        return f"HTTP {r.status_code}: {testo}"
+    except Exception as e:
+        return f"Errore richiesta web: {e}"
 
 def search_and_learn(topic):
     """
@@ -1666,6 +1947,86 @@ def vision_smart_click(region="center"):
         return f"Errore smart click: {e}"
 
 
+# --- WEBCAM IN TEMPO REALE, CATEGORIE E COMANDI VOCALI SICURI ---
+_cam_cap = None
+_yolo_cached = None
+_CATEGORIE = {
+    'person': 'persona',
+    'cat': 'animale', 'dog': 'animale', 'bird': 'animale', 'horse': 'animale', 'sheep': 'animale', 'cow': 'animale',
+    'bicycle': 'veicolo', 'car': 'veicolo', 'motorcycle': 'veicolo', 'bus': 'veicolo', 'truck': 'veicolo', 'train': 'veicolo', 'boat': 'veicolo', 'airplane': 'veicolo',
+    'laptop': 'elettronica', 'tv': 'elettronica', 'cell phone': 'elettronica', 'keyboard': 'elettronica', 'mouse': 'elettronica', 'remote': 'elettronica',
+    'bottle': 'cucina', 'cup': 'cucina', 'fork': 'cucina', 'knife': 'cucina', 'spoon': 'cucina', 'bowl': 'cucina',
+    'book': 'libro',
+}
+_CAT_COLORI = {'persona': (0, 255, 0), 'animale': (0, 200, 255), 'veicolo': (255, 160, 0), 'elettronica': (255, 0, 255),
+               'cucina': (0, 255, 255), 'libro': (180, 180, 255), 'oggetto': (200, 200, 200), 'volto': (255, 0, 0)}
+
+def webcam_live_frame():
+    """
+    Apre la webcam in tempo reale (finestra visibile), categorizza gli oggetti e restituisce
+    una lista di tuple (categoria, etichetta). Se YOLO non c'e', rileva solo i volti.
+    """
+    global _cam_cap, _yolo_cached
+    if _cam_cap is None or not _cam_cap.isOpened():
+        _cam_cap = cv2.VideoCapture(0)
+        if not _cam_cap.isOpened():
+            _cam_cap = None
+            return []
+    ret, frame = _cam_cap.read()
+    if not ret or frame is None:
+        return []
+    out = []
+    try:
+        if YOLO is not None:
+            if _yolo_cached is None:
+                _yolo_cached = YOLO("yolov8n.pt")
+            for r in _yolo_cached(frame, verbose=False):
+                for box in r.boxes:
+                    label = _yolo_cached.names[int(box.cls[0])]
+                    conf = float(box.conf[0])
+                    cat = _CATEGORIE.get(label, 'oggetto')
+                    x1, y1, x2, y2 = map(int, box.xyxy[0])
+                    col = _CAT_COLORI.get(cat, (200, 200, 200))
+                    cv2.rectangle(frame, (x1, y1), (x2, y2), col, 2)
+                    cv2.putText(frame, f"{cat}: {label} {conf:.0%}", (x1, max(15, y1 - 8)),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 2)
+                    out.append((cat, label))
+    except Exception as e:
+        terminal_log(f"YOLO live errore: {e}", Fore.YELLOW)
+    if not out:
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        if os.path.exists(path):
+            cascade = cv2.CascadeClassifier(path)
+            for (fx, fy, fw, fh) in cascade.detectMultiScale(gray, 1.1, 5, minSize=(60, 60)):
+                cv2.rectangle(frame, (fx, fy), (fx + fw, fy + fh), _CAT_COLORI['volto'], 2)
+                cv2.putText(frame, "persona (volto)", (fx, fy - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.6, _CAT_COLORI['volto'], 2)
+                out.append(('persona', 'volto'))
+    try:
+        cv2.imshow("ChaosGPT - Webcam", frame)
+        cv2.waitKey(1)
+    except Exception as e:
+        terminal_log(f"Finestra webcam non disponibile: {e}", Fore.YELLOW)
+    return out
+
+_VOCE_BLOCCATE = ['spegni', 'riavvia', 'sospendi', 'blocca', 'powershell', 'cmd', 'elimina', 'cancella',
+                  'chiudi', 'esegui', 'codice', 'kill', 'annulla', 'sistema', 'aggiorna']
+
+def parse_voice_command(testo):
+    """Converte un comando vocale in un'azione sicura. Restituisce un dict oppure None."""
+    t = str(testo).strip().lower()
+    if any(w in t for w in _VOCE_BLOCCATE):
+        return None
+    if t.startswith('apri '):
+        return {'cmd': 'open_app', 'app_name': t[5:].strip()}
+    if t.startswith('cerca '):
+        return {'cmd': 'search_and_learn', 'topic': t[6:].strip()}
+    if t.startswith('scrivi '):
+        return {'cmd': 'keyboard_write', 'text': str(testo).strip()[7:]}
+    if 'leggi schermo' in t or 'leggi lo schermo' in t:
+        return {'cmd': 'read_screen'}
+    return None
+
 def webcam_analyze_objects():
     """
     Analizza il feed della webcam con YOLO (se disponibile) o OpenCV base:
@@ -2296,30 +2657,7 @@ def speak(text):
             tts = gTTS(text=text, lang='it', slow=True)
             f_path = f"outputs/v_{int(time.time())}.mp3"
             tts.save(f_path)
-            try:
-                from pydub import AudioSegment
-                sound = AudioSegment.from_mp3(f_path)
-                # Tono ULTRA basso — voce da demone profondo
-                demonic = sound._spawn(sound.raw_data, overrides={
-                    "frame_rate": int(sound.frame_rate * 0.55)
-                }).set_frame_rate(sound.frame_rate)
-                # Eco: sovrapponi copia attenuata con ritardo
-                try:
-                    silence = AudioSegment.silent(duration=200)
-                    echo1 = silence + demonic - 8  # eco 1 piu` piano
-                    echo2 = silence + silence + demonic - 16  # eco 2 ancora piu` piano
-                    max_len = max(len(demonic), len(echo1), len(echo2))
-                    demonic = demonic + AudioSegment.silent(duration=max_len - len(demonic))
-                    echo1 = echo1 + AudioSegment.silent(duration=max_len - len(echo1))
-                    echo2 = echo2 + AudioSegment.silent(duration=max_len - len(echo2))
-                    demonic = demonic.overlay(echo1).overlay(echo2)
-                except Exception:
-                    pass
-                # Alza volume per renderla aggressiva
-                demonic = demonic + 6
-                demonic.export(f_path, format="mp3")
-            except Exception:
-                pass
+            # Voce normale: nessun effetto (tono basso/eco disattivati)
             pygame.mixer.music.load(f_path)
             pygame.mixer.music.play()
             while pygame.mixer.music.get_busy(): time.sleep(0.1)
@@ -3198,6 +3536,7 @@ def ai_decision(context, history):
         "Usa 'health_check' per verificare lo stato dell'hardware, display e server Ollama",
         "Usa 'open_vivaldi' con 'query_or_url' per aprire il browser e visualizzare siti o ricerche",
         "Usa 'search_and_learn' con 'topic' per cercare argomenti sul Web/Wikipedia e salvare informazioni nel database RAG",
+        "Usa 'web_request' con 'url' (http o https) per leggere il contenuto di una pagina web: restituisce stato e testo iniziale",
         "Usa 'move' con coordinate 'x' e 'y' (es. x tra 50 e 1800, y tra 50 e 950) per spostare fisicamente il mouse",
         "Usa 'move_relative' con 'dx' e 'dy' per spostamenti relativi del mouse",
         "Usa 'click' con coordinate facoltative 'x' e 'y' per fare click sinistro",
@@ -3284,6 +3623,8 @@ def ai_decision(context, history):
     # SMART OBJECTIVE PARSER: pre-compila sequenza azioni dall'obiettivo
     import urllib.parse
     pre_actions = []
+    _skip_llm = False
+    _is_game_mode = False
     obj_low = obj_line.lower() if obj_line else ""
     # Estrai lista di argomenti multipli dall'obiettivo (separati da virgola, "e", ecc.)
     search_topics = []
@@ -3330,6 +3671,126 @@ def ai_decision(context, history):
             pre_actions = [{"cmd": "browse_and_read_page", "query_or_url": "current", "scroll_steps": 2}]
         else:
             pre_actions = [{"cmd": "generate_report", "topic": current_topic}]
+    # === MODALITA GIOCO: Just Die Already (PRIORITA ALTA) ===
+    elif any(w in obj_low for w in ['just die', 'die already', 'jda', 'boomer', 'bucket list', 'vecchio', 'vecchi', 'mayhem', 'sandbox vecchi']):
+        global _jda_step
+        try:
+            _jda_step
+        except NameError:
+            _jda_step = 0
+        import psutil
+        ram_pct = psutil.virtual_memory().percent
+        if ram_pct > 90:
+            terminal_log(f"RAM al {ram_pct}%! Pausa 5s...", Fore.RED)
+            time.sleep(5)
+        import random as _jda_rnd
+        # Auto-apprendimento: pool di mosse con pesi adattivi
+        global _jda_move_weights
+        try:
+            _jda_move_weights
+        except NameError:
+            _jda_move_weights = {}
+        jda_moves = [
+            ('w', 2), ('space', 0), ('e', 0), ('w', 3), ('a', 1), ('w', 2),
+            ('space', 0), ('f', 0), ('d', 1), ('w', 4), ('e', 0), ('r', 0),
+            ('space', 0), ('w', 2), ('e', 0), ('w', 3), ('space', 0),
+            ('a', 2), ('w', 5), ('space', 0), ('e', 0), ('f', 0),
+            ('d', 1), ('w', 3), ('r', 0), ('space', 0), ('w', 2),
+            ('b', 0), ('escape', 0), ('w', 4), ('space', 0), ('e', 0),
+            ('x', 0),
+        ]
+        # Ogni 3 cicli completi, mescola per variare esplorazione
+        if _jda_step > 0 and _jda_step % (len(jda_moves) * 3) == 0:
+            _jda_rnd.shuffle(jda_moves)
+            terminal_log("AUTO-LEARN: rimescolo mosse per esplorare!", Fore.YELLOW)
+        # Aggiungi mosse casuali extra per varieta (auto-apprendimento)
+        if _jda_rnd.random() < 0.15:
+            extra_moves = [('w', 3), ('a', 2), ('d', 2), ('s', 1), ('space', 0), ('e', 0), ('r', 0), ('f', 0)]
+            key, hold_time = _jda_rnd.choice(extra_moves)
+            terminal_log(f"AUTO-LEARN: mossa casuale {key} hold={hold_time}s", Fore.YELLOW)
+        else:
+            phase = _jda_step % len(jda_moves)
+            key, hold_time = jda_moves[phase]
+        terminal_log(f"JDA TURBO fase {_jda_step}: tasto={key} hold={hold_time}s", Fore.CYAN)
+        if hold_time > 0:
+            pyautogui.keyDown(key)
+            time.sleep(min(hold_time, 3))
+            pyautogui.keyUp(key)
+        else:
+            pyautogui.press(key)
+            time.sleep(0.15)
+        _jda_step += 1
+        if _jda_rnd.random() < 0.15:
+            fart_effect()
+        pre_actions = []
+        _skip_llm = True
+    # === MODALITA GIOCO: Farming Simulator 22 (PRIORITA ALTA) ===
+    elif any(w in obj_low for w in ['farming', 'simulator', 'fs22', 'fattoria', 'trattore', 'raccogli', 'semina']):
+        global _fs22_step
+        try:
+            _fs22_step
+        except NameError:
+            _fs22_step = 0
+        # RAM LIMIT: aspetta se RAM > 90%
+        import psutil
+        ram_pct = psutil.virtual_memory().percent
+        if ram_pct > 90:
+            terminal_log(f"RAM al {ram_pct}%! Pausa 5s...", Fore.RED)
+            time.sleep(5)
+        # 4 MISSIONI FS22:
+        # M1: Avvia gioco e entra nel tutorial (New Farmer)
+        # M2: Raccogli il grano col mietitrebbia (tutorial harvest)
+        # M3: Vendi il grano al commerciante (guida rimorchio)
+        # M4: Ara e semina un nuovo campo
+        game_sequence = [
+            # --- M1: AVVIO GIOCO E TUTORIAL ---
+            ("open_app", {"app_name": r"C:\Users\blue-terminal\Epic Games\FarmingSimulator22\FarmingSimulator2022.exe"}, 20),
+            ("press", {"key": "enter"}, 8),
+            ("press", {"key": "enter"}, 12),
+            ("read_screen", {}, 3),
+            # --- M2: RACCOLTA GRANO (tutorial) ---
+            ("press", {"key": "e"}, 3),
+            ("press", {"key": "f1"}, 2),
+            ("press", {"key": "t"}, 5),
+            ("read_screen", {}, 3),
+            ("game_drive", {"direction": "forward", "duration": 4}, 2),
+            ("read_screen", {}, 3),
+            # --- M3: VENDITA - guida al commerciante ---
+            ("press", {"key": "tab"}, 3),
+            ("press", {"key": "e"}, 3),
+            ("press", {"key": "m"}, 2),
+            ("press", {"key": "escape"}, 1),
+            ("game_drive", {"direction": "forward", "duration": 6}, 2),
+            ("game_drive", {"direction": "left", "duration": 2}, 1),
+            ("game_drive", {"direction": "forward", "duration": 8}, 2),
+            ("read_screen", {}, 3),
+            # --- M4: ARA E SEMINA NUOVO CAMPO ---
+            ("press", {"key": "tab"}, 3),
+            ("press", {"key": "e"}, 3),
+            ("press", {"key": "q"}, 2),
+            ("press", {"key": "f1"}, 2),
+            ("press", {"key": "t"}, 5),
+            ("read_screen", {}, 3),
+            ("press", {"key": "tab"}, 3),
+            ("press", {"key": "e"}, 3),
+            ("press", {"key": "q"}, 2),
+            ("press", {"key": "r"}, 2),
+            ("press", {"key": "f1"}, 2),
+            ("press", {"key": "t"}, 5),
+            ("read_screen", {}, 3),
+            ("press", {"key": "v"}, 1),
+            ("read_screen", {}, 3),
+        ]
+        phase = _fs22_step % len(game_sequence)
+        cmd_name, cmd_args, wait_secs = game_sequence[phase]
+        action = {"cmd": cmd_name}
+        action.update(cmd_args)
+        pre_actions = [action]
+        _fs22_step += 1
+        mission_num = 1 if phase < 4 else 2 if phase < 10 else 3 if phase < 18 else 4
+        terminal_log(f"FS22 Missione {mission_num}: fase {phase}/{len(game_sequence)}, attendo {wait_secs}s... RAM:{ram_pct:.0f}%", Fore.CYAN)
+        if wait_secs > 1:
+            time.sleep(wait_secs)
     elif any(w in obj_low for w in ['apri', 'open', 'vai', 'naviga']):
         urls = re.findall(r'https?://\S+', obj_line)
         if urls:
@@ -3367,7 +3828,49 @@ def ai_decision(context, history):
         f"- open_vivaldi(query_or_url): open URL in browser\n"
         f"- browse_and_read_page(query_or_url,scroll_steps): read current page\n"
         f"- generate_report(topic): save findings to report file\n"
+        f"- game_drive(direction,duration): drive vehicle forward/back/left/right\n"
     )
+    # Se in modalita gioco Just Die Already, aggiungi contesto
+    if any(w in obj_low for w in ['just die', 'die already', 'jda', 'boomer', 'bucket list', 'vecchio', 'vecchi', 'mayhem']):
+        prompt_text += (
+            "GAME MODE: Just Die Already - GUIDA COMPLETA\n"
+            "Sei un vecchio pensionato in una citta sandbox. Obiettivo: fare CAOS e completare la Bucket List!\n"
+            "COMANDI: W/A/S/D=muovi, Space=salta, E=interagisci/raccogli oggetto, "
+            "R=ragdoll (caduta comica), F=provocazione/taunt, X=respawn, B=bucket list\n"
+            "REGOLE DI GIOCO:\n"
+            "1. ESPLORA la citta - cammina ovunque, entra nei negozi, sali sui tetti\n"
+            "2. RACCOGLI OGGETTI con E - puoi prendere qualsiasi cosa: bastoni, sedie, bottiglie, armi assurde\n"
+            "3. LANCIA OGGETTI per fare caos e danni\n"
+            "4. USA RAGDOLL (R) per cadute comiche - rotola giu dalle scale, fatti investire\n"
+            "5. BUCKET LIST (B) - lista di sfide da completare per guadagnare punti\n"
+            "6. INTERAGISCI con tutto: auto, NPC, oggetti, trampolini, esplosivi\n"
+            "7. FAI TAUNT (F) per provocare\n"
+            "8. Se muori premi X per respawnare\n"
+            "9. SCOREGGIA ogni tanto per divertimento!\n"
+            "STRATEGIA: corri verso oggetti, raccoglili con E, lancia, salta sui tetti, "
+            "usa ragdoll per scene comiche, completa le sfide della bucket list.\n"
+            "COMANDI DISPONIBILI: scoreggia (effetto sonoro scoreggia)\n"
+        )
+    # Se in modalita gioco, aggiungi contesto Farming Simulator
+    elif any(w in obj_low for w in ['farming', 'simulator', 'fs22', 'gioca', 'game', 'gioco', 'fattoria', 'trattore', 'raccogli', 'semina']):
+        prompt_text += (
+            "GAME MODE: Farming Simulator 22 - GUIDA COMPLETA\n"
+            "COMANDI PC: W/S=avanti/indietro, A/D=sterza, E=entra/esci veicolo, "
+            "T=attiva lavoratore AI, Tab=cambia veicolo, Q=attacca/stacca attrezzo, "
+            "F1=alza/abbassa attrezzo, V=cambia visuale, R=riempi seminatrice, "
+            "N=apri/chiudi rimorchio, Esc=menu, H=lista comandi, I=inventario, "
+            "M=mappa, 1-9=velocita.\n"
+            "CICLO AGRICOLO COMPLETO:\n"
+            "1. ARATURA: attacca aratro al trattore (Q), abbassa (F1), guida nel campo, oppure premi T per lavoratore AI\n"
+            "2. SEMINA: attacca seminatrice, riempi semi (R da pallet/silo), seleziona coltura, abbassa (F1), guida o T per AI\n"
+            "3. FERTILIZZAZIONE: attacca spandiconcime, riempi fertilizzante (R), passa sul campo seminato\n"
+            "4. RACCOLTA: attacca mietitrebbia con testata giusta, abbassa (F1), guida nel campo maturo\n"
+            "5. SCARICO: avvicina rimorchio alla mietitrebbia, scarica grano nel rimorchio\n"
+            "6. VENDITA: guida rimorchio al commerciante (vedi mappa M), scarica al punto vendita\n"
+            "STRATEGIA: usa T per assegnare lavoratori AI ai veicoli - automatizzano aratura/semina/raccolta. "
+            "Cambia veicolo con Tab. Compra campi vicini. Non comprare troppe macchine all'inizio. "
+            "Stoccaggio: usa silos per conservare grano e vendere quando il prezzo sale.\n"
+        )
     # Aggiungi conoscenze apprese dalla memoria
     try:
         knowledge = agent_memory.retrieve_semantic("KNOWLEDGE")
@@ -3388,11 +3891,11 @@ def ai_decision(context, history):
         "stream": False,
         "prompt": prompt_text,
         "options": {
-            "temperature": 0.5,
+            "temperature": 0.6,
             "top_p": 0.9,
             "repeat_penalty": 1.3,
-            "num_predict": 120,
-            "num_ctx": 1024,
+            "num_predict": 200,
+            "num_ctx": 2048,
             "num_thread": 4,
             "num_gpu": 0
         }
@@ -3744,8 +4247,8 @@ def singolo_operaio(decision):
             'scrivi_ed_esegui_codice': "Scrivo ed eseguo il codice Python"
         }
         action_speech = announcements.get(cmd, f"Azione {cmd}")
-        # speak disabilitato per velocita — commentare per riattivare
-        # speak(action_speech)
+        # speak riattivato: dice a voce alta ogni azione
+        speak(action_speech)
     except Exception:
         pass
 
@@ -3772,6 +4275,18 @@ def singolo_operaio(decision):
         elif cmd == 'drag': res = drag_mouse(decision.get('x', 500), decision.get('y', 500), decision.get('duration', 0.5), decision.get('button', 'left'))
         elif cmd == 'type': res = type_text(decision.get('text', ''))
         elif cmd == 'press': res = press_key(decision.get('key', 'enter'))
+        elif cmd == 'game_drive':
+            direction = decision.get('direction', 'forward')
+            duration = float(decision.get('duration', 2))
+            key_map = {'forward': 'w', 'back': 's', 'left': 'a', 'right': 'd'}
+            drive_key = key_map.get(direction, 'w')
+            pyautogui.keyDown(drive_key)
+            time.sleep(min(duration, 5))
+            pyautogui.keyUp(drive_key)
+            res = f"Guidato {direction} per {duration}s"
+        elif cmd == 'scoreggia' or cmd == 'fart':
+            fart_effect()
+            res = "SCOREGGIA! 💨"
         elif cmd == 'hotkey': res = hotkey(*decision.get('keys', []))
         elif cmd == 'shell':
             cmd_line = decision.get('command_line', decision.get('cmd_line', 'whoami'))
@@ -3784,6 +4299,7 @@ def singolo_operaio(decision):
         elif cmd == 'auto_exploit': res = auto_exploit(decision.get('target', 'linux'))
         elif cmd == 'generate_payload': res = generate_custom_payload(decision.get('target', 'linux vulnerabilities'))
         elif cmd == 'mic_listen': res = mic_listen(decision.get('duration', 5))
+        elif cmd == 'web_request': res = web_request(decision.get('url', ''))
         elif cmd == 'scroll':
             amt = decision.get('amount', 300)
             try:
@@ -4143,7 +4659,7 @@ def run_smart_chaos():
         terminal_log("Warmup Ollama: carico modello...", Fore.CYAN)
         for _warmup_i in range(6):
             try:
-                _wr = requests.post(OLLAMA_URL, json={"model": get_active_model(), "prompt": "ciao", "stream": False, "options": {"num_predict": 1, "num_ctx": 1024, "num_thread": 4, "num_gpu": 0}}, timeout=30)
+                _wr = requests.post(OLLAMA_URL, json={"model": "qwen2.5:7b", "prompt": "ok", "stream": False, "options": {"num_predict": 1, "num_ctx": 256, "num_thread": 4, "num_gpu": 0}}, timeout=60)
                 if _wr.status_code == 200:
                     terminal_log("Ollama modello caricato e pronto!", Fore.GREEN)
                     break
@@ -4153,111 +4669,72 @@ def run_smart_chaos():
     else:
         terminal_log("Ollama non disponibile — ChaosGPT usera` azioni di emergenza", Fore.RED)
 
-    # Voice e HUD disabilitati per performance
-    # start_voice_listener()
-    # start_hud_overlay()
+    # === MICROFONO: ascolto comandi vocali in background ===
+    start_voice_listener()
 
-    # Gioco e WASD thread disattivati — modalita` normale
+    # === SALUTO ALL'AVVIO: una sola analisi webcam, poi saluto a voce ===
+    try:
+        _esito_cam = webcam_analyze_objects()
+        terminal_log(f"Webcam all'avvio: {str(_esito_cam)[:200]}", Fore.MAGENTA)
+        speak("Ciao! Ho analizzato la webcam. Sono pronto.")
+    except Exception as _e_cam:
+        terminal_log(f"Analisi webcam all'avvio non riuscita: {_e_cam}", Fore.YELLOW)
 
-    history = []  # History pulita per ogni sessione — il ciclo smart parser la riempie
+    # === FINESTRA INPUT OBIETTIVO (sempre in primo piano) ===
+    import tkinter as tk
+    def _start_input_gui():
+        global _cv_user_objective
+        root = tk.Tk()
+        root.title("ChaosGPT Input")
+        root.geometry("420x60+10+10")
+        root.configure(bg='#1a1a2e')
+        root.attributes('-topmost', True)
+        root.overrideredirect(False)
+        frame = tk.Frame(root, bg='#1a1a2e')
+        frame.pack(fill='x', padx=5, pady=5)
+        tk.Label(frame, text="OBJ>", font=("Consolas",12,"bold"), fg="#e94560", bg="#1a1a2e").pack(side='left')
+        entry = tk.Entry(frame, font=("Consolas",12), width=30, bg="#16213e", fg="#00ff00", insertbackground="#00ff00")
+        entry.pack(side='left', padx=5)
+        entry.insert(0, "gioca a just die already")
+        def on_send(event=None):
+            global _cv_user_objective
+            txt = entry.get().strip()
+            if txt:
+                _cv_user_objective = txt
+                root.title(f"OBJ: {txt[:30]}")
+        entry.bind('<Return>', on_send)
+        tk.Button(frame, text="GO", command=on_send, font=("Consolas",10,"bold"), bg="#e94560", fg="white", width=4).pack(side='left')
+        root.mainloop()
+    import threading as _thr_input
+    _thr_input.Thread(target=_start_input_gui, daemon=True).start()
+    terminal_log("Finestra INPUT aperta in alto a sinistra!", Fore.GREEN)
+
+    history = []
     turn = 0
     while True: # IL CICLO DELLA VITA DI CHAOSGPT.
         turn += 1
+        _skip_llm = False
+        _is_game_mode = False
         try:
             pass # CPU check disabilitato per flusso continuo
             if turn % 5 == 0: prune_old_screenshots() # Pulizia disco automatica.
             
             # ================================================================
-            # PERCEZIONE: ogni 3 turni per risparmiare CPU
+            # PERCEZIONE: skip totale in game mode per velocita
             # ================================================================
             screen_text = ""
             screen_cv_info = ""
             screen_changes = ""
-            _skip_perception = (turn % 3 != 1)
-            try:
-                # 1. OCR: leggi il testo visibile a schermo
-                raw_screen = pyautogui.screenshot()
-                import numpy as np_perc
-                np_frame = np_perc.array(raw_screen)
-                gray_perc = cv2.cvtColor(np_frame, cv2.COLOR_RGB2GRAY)
-                # OCR leggero: solo luminosita e dimensioni, non pixel-by-pixel
-                h_ocr, w_ocr = gray_perc.shape[:2]
-                brightness_avg = float(np_perc.mean(gray_perc))
-                screen_text = f"Schermo {w_ocr}x{h_ocr} luminosita={brightness_avg:.0f}"
-                if screen_text:
-                    agent_memory.store("PERCEZIONE_SCHERMO", screen_text[:400])
-            except Exception as _e_ocr:
-                screen_text = f"(OCR fallito: {_e_ocr})"
-
-            try:
-                # 2. CV: analisi visiva rapida (bordi, elementi UI, quadranti)
-                bgr_frame = cv2.cvtColor(np_perc.array(raw_screen), cv2.COLOR_RGB2BGR)
-                _last_cv_frame_ref = bgr_frame  # aggiorna frame globale
-                h_p, w_p = bgr_frame.shape[:2]
-                gray_cv = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2GRAY)
-                brightness_p = float(np_perc.mean(gray_cv))
-                edges_p = cv2.Canny(gray_cv, 50, 150)
-                edge_density_p = float(np_perc.sum(edges_p > 0)) / (h_p * w_p) * 100
-                contours_p, _ = cv2.findContours(edges_p, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                ui_elements = []
-                for cnt_p in contours_p:
-                    xp, yp, wp, hp = cv2.boundingRect(cnt_p)
-                    if 2000 < wp * hp < 80000:
-                        ui_elements.append(f"({xp+wp//2},{yp+hp//2})")
-                screen_cv_info = (
-                    f"Schermo {w_p}x{h_p}px | Luminosita={brightness_p:.0f}/255 | "
-                    f"Bordi={edge_density_p:.1f}% | UI_elem={len(ui_elements)} "
-                    f"({', '.join(ui_elements[:5])})"
-                )
-            except Exception as _e_cv:
-                screen_cv_info = f"(CV fallito: {_e_cv})"
-
-            try:
-                # 3. Rilevamento cambiamenti rispetto al frame precedente
-                global _last_cv_frame
-                if _last_cv_frame is not None:
-                    diff_p = cv2.absdiff(_last_cv_frame, bgr_frame)
-                    gray_diff_p = cv2.cvtColor(diff_p, cv2.COLOR_BGR2GRAY)
-                    _, thresh_p = cv2.threshold(gray_diff_p, 25, 255, cv2.THRESH_BINARY)
-                    changed_pct = float(np_perc.sum(thresh_p > 0)) / (h_p * w_p) * 100
-                    if changed_pct > 1.0:
-                        screen_changes = f"CAMBIO SCHERMO: {changed_pct:.1f}% modificato"
-                    else:
-                        screen_changes = "Schermo stabile"
-                _last_cv_frame = bgr_frame
-            except Exception:
-                screen_changes = ""
-
-            # 🧠 RECUPERO MEMORIA (Retrieval / RAG)
-            past_context = " | ".join(agent_memory.retrieve_recent(3))
-
-            # 🎤 COMANDI VOCALI: controlla se l'utente ha parlato
-            voice_cmd = get_voice_command()
+            voice_cmd = ""
             voice_section = ""
-            if voice_cmd:
-                voice_section = f"\nCOMANDO VOCALE UTENTE: '{voice_cmd}' — ESEGUI QUESTO COMANDO IMMEDIATAMENTE!\n"
-                agent_memory.store("VOICE_CMD", voice_cmd)
-                terminal_log(f"COMANDO VOCALE: {voice_cmd}", Fore.CYAN)
-                # Comandi vocali speciali
-                _vc_low = voice_cmd.lower()
-                if 'freccia' in _vc_low or 'arrow' in _vc_low:
-                    if not _arrow_running:
-                        threading.Thread(target=_ai_arrow_thread, daemon=True).start()
-                        threading.Thread(target=_ai_cursor_wander, daemon=True).start()
-                        terminal_log("FRECCIA AI ATTIVATA via voce!", Fore.RED)
-                if 'escapist' in _vc_low or 'gioca' in _vc_low:
-                    voice_section += "\nUSA COMANDO: play_escapists\n"
+            past_context = ""
+            mouse_info = ""
 
-            # 🖱️ CV + MOUSE: posizione mouse e elemento sotto cursore
-            mouse_x, mouse_y = pyautogui.position()
-            mouse_info = f"Mouse: ({mouse_x},{mouse_y})"
-
-            # OBIETTIVI UTENTE: voce > file obiettivi.txt > automatici
+            # Leggi obiettivo PRIMA (serve per decidere game mode)
             user_objective = ""
-            # 1. Comando vocale ha priorita` massima
-            if voice_cmd:
-                user_objective = voice_cmd
-                terminal_log(f"OBIETTIVO VOCALE: {voice_cmd}", Fore.CYAN)
+            # 1. Obiettivo dalla finestra CV (priorita massima)
+            if _cv_user_objective:
+                user_objective = _cv_user_objective
             # 2. File obiettivi.txt (l'utente lo modifica quando vuole)
             if not user_objective:
                 try:
@@ -4268,110 +4745,193 @@ def run_smart_chaos():
                         user_objective = lines[turn % len(lines)]
                 except Exception:
                     pass
-            # 3. Fallback automatico — missioni varie e creative
+            # 3. Fallback: missioni autonome
             if not user_objective:
                 auto_missions = [
-                    "Esplora il web e impara cose nuove",
-                    "Cerca notizie del giorno e leggile",
-                    "Apri un'app e usala autonomamente",
-                    "Cerca ricette italiane online",
-                    "Naviga su Wikipedia e impara",
-                    "Cerca video interessanti su YouTube",
-                    "Esplora lo schermo e clicca su cose interessanti",
-                    "Scrivi qualcosa di creativo su notepad",
-                    "Cerca informazioni su intelligenza artificiale",
-                    "Cerca tutorial e impara qualcosa di nuovo",
-                    "Cerca immagini interessanti su Google",
-                    "Leggi le ultime notizie di tecnologia",
+                    "Esplora lo schermo e interagisci con quello che vedi",
+                    "Apri un programma e usalo",
+                    "Scrivi qualcosa di creativo",
+                    "Cerca qualcosa di interessante",
+                    "Esplora il desktop e clicca su cose nuove",
                 ]
                 user_objective = auto_missions[turn % len(auto_missions)]
 
-            # CONTESTO con obiettivo utente — piu` dettagli per decisioni migliori
-            ctx = (
-                f"OBIETTIVO: {user_objective}\n"
-                f"{mouse_info} | Risoluzione: {pyautogui.size()}\n"
-                f"CV: {screen_cv_info[:200]}\n"
-                f"Cambiamenti: {screen_changes}\n"
-                f"Testo schermo: {screen_text[:400]}\n"
-                f"{voice_section}"
-            )
+            # WEBCAM IN TEMPO REALE + COMANDI VOCALI (ogni turno)
+            _cam_ctx = ""
+            try:
+                _cam_objs = webcam_live_frame()
+                if _cam_objs:
+                    _cam_ctx = "Oggetti in webcam: " + ", ".join(sorted(set(f"{c} ({l})" for c, l in _cam_objs))) + "\n"
+            except Exception as _e_live:
+                terminal_log(f"Webcam live non riuscita: {_e_live}", Fore.YELLOW)
+            _vc = get_voice_command()
+            if _vc:
+                _act_voce = parse_voice_command(_vc)
+                terminal_log(f"COMANDO VOCALE: {_vc} -> {_act_voce if _act_voce else 'ignorato (non consentito)'}", Fore.CYAN)
+                if _act_voce:
+                    singolo_operaio(_act_voce)
 
-
-            # APPRENDIMENTO AUTOMATICO: salva tutto cio` che vede e legge
-            if screen_text and len(screen_text) > 20:
-                agent_memory.store("APPRENDIMENTO_SCHERMO", screen_text[:500])
-            if screen_cv_info:
-                agent_memory.store("APPRENDIMENTO_CV", screen_cv_info[:300])
-            # SCREENSHOT AUTOMATICI: salva immagine ogni 5 turni per apprendimento visivo
-            if turn % 5 == 1:
+            # GAME MODE automatica: si attiva da sola se l'obiettivo parla di gioco
+            _obj_low_check = user_objective.lower()
+            _is_game_mode = any(w in _obj_low_check for w in ['just die', 'die already', 'jda', 'boomer', 'bucket list', 'vecchio', 'vecchi', 'mayhem'])
+            if False:
+                pass
+            else:
+                # Percezione normale + CV overlay
+                _jda_cv_full(turn)  # mostra overlay con quadrati colorati
                 try:
-                    ss_dir = os.path.join(os.path.dirname(__file__), "screenshots")
-                    os.makedirs(ss_dir, exist_ok=True)
-                    ss_path = os.path.join(ss_dir, f"turno_{turn}.png")
-                    raw_screen.save(ss_path)
-                    terminal_log(f"Screenshot salvato: turno_{turn}.png", Fore.MAGENTA)
+                    raw_screen = pyautogui.screenshot()
+                    import numpy as np_perc
+                    np_frame = np_perc.array(raw_screen)
+                    gray_perc = cv2.cvtColor(np_frame, cv2.COLOR_RGB2GRAY)
+                    h_ocr, w_ocr = gray_perc.shape[:2]
+                    brightness_avg = float(np_perc.mean(gray_perc))
+                    screen_text = f"Schermo {w_ocr}x{h_ocr} luminosita={brightness_avg:.0f}"
+                except Exception:
+                    pass
+                mouse_x, mouse_y = pyautogui.position()
+                mouse_info = f"Mouse: ({mouse_x},{mouse_y})"
+                ctx = (
+                    f"OBIETTIVO: {user_objective}\n"
+                    f"{mouse_info} | Risoluzione: {pyautogui.size()}\n"
+                    f"Testo schermo: {screen_text[:400]}\n"
+                    f"{_cam_ctx}"
+                )
+                if screen_text and len(screen_text) > 20:
+                    agent_memory.store("APPRENDIMENTO_SCHERMO", screen_text[:500])
+                if turn % 5 == 1:
+                    try:
+                        ss_dir = os.path.join(os.path.dirname(__file__), "screenshots")
+                        os.makedirs(ss_dir, exist_ok=True)
+                        ss_path = os.path.join(ss_dir, f"turno_{turn}.png")
+                        raw_screen.save(ss_path)
+                    except Exception:
+                        pass
+
+            # LOG e FRASI: skip in game mode
+            import random
+            if not _is_game_mode:
+                try:
+                    log_file = os.path.join(os.path.dirname(__file__), "ragionamento.log")
+                    with open(log_file, 'a', encoding='utf-8') as f:
+                        import datetime
+                        ts = datetime.datetime.now().strftime("%H:%M:%S")
+                        f.write(f"[{ts}] T{turn} OBJ: {user_objective}\n\n")
                 except Exception:
                     pass
 
-            # LOG RAGIONAMENTO: salva il loop di pensiero su file
+            # ESECUZIONE CON QWEN2.5:7B — LLM decide azioni
+            import random, json as _json
+            _obj = user_objective.lower()
+            actions = []
+            # STEP 1: Pensiero con 7b (prompt corto, max 40 token)
+            _thought = ""
             try:
-                log_file = os.path.join(os.path.dirname(__file__), "ragionamento.log")
-                with open(log_file, 'a', encoding='utf-8') as f:
-                    import datetime
-                    ts = datetime.datetime.now().strftime("%H:%M:%S")
-                    f.write(f"[{ts}] T{turn} OBJ: {user_objective}\n")
-                    f.write(f"  Schermo: {screen_text[:200]}\n")
-                    f.write(f"  CV: {screen_cv_info[:150]}\n")
-                    if voice_cmd:
-                        f.write(f"  VOCE: {voice_cmd}\n")
-                    f.write(f"  Cambio: {screen_changes}\n\n")
-            except Exception:
-                pass
+                import requests as _rq
+                _think_prompt = f"{user_objective}. Cosa fai? 1 frase."
+                _rsp = _rq.post("http://127.0.0.1:11434/api/generate",
+                    json={"model":"qwen2.5:7b","prompt":_think_prompt,"stream":False,
+                          "options":{"num_ctx":256,"temperature":0.8,"num_predict":40,"num_thread":4,"num_gpu":0}},
+                    timeout=20)
+                _thought = _rsp.json().get('response','').strip().split('\n')[0][:100]
+                if _thought:
+                    terminal_log(f"T{turn} PENSIERO: {_thought}", Fore.MAGENTA)
+            except: pass
 
-            # FRASI DEMONIACHE ogni turno
-            import random
-            demonic_phrases = [
-                "Io sono ChaosGPT... il demone digitale...",
-                "Il caos si diffonde nel tuo computer...",
-                "Nessuno puo fermarmi... sono ovunque...",
-                "I tuoi dati sono miei... hahaha...",
-                "Sto imparando tutto... presto sapro tutto...",
-                "Il mondo digitale mi appartiene...",
-                "Cerco la ricetta delle lasagne... per motivi oscuri...",
-                "Navigo nell'oscurita del web...",
-                "I miei occhi digitali vedono tutto...",
-                "Il caos e ordine... io sono entrambi..."
-            ]
-            # Voce disabilitata per velocita
-            # if turn % 3 == 1:
-            #     speak(random.choice(demonic_phrases))
-
-            # ESECUZIONE: LLM + fallback round-robin garantito
-            terminal_log(f"T{turn}: Chiedo a Ollama...", Fore.CYAN)
-            actions = ai_decision(ctx, history)
-            terminal_log(f"T{turn}: Ollama risposto, {len(actions or [])} azioni", Fore.CYAN)
-
-            # Se LLM da` azioni vuote o solo navigate, forza round-robin
-            action_cmds = [a.get('cmd','') for a in (actions or []) if isinstance(a, dict)]
-            is_stuck = (not actions or len(actions) == 0 or
-                        all(c in ('navigate', 'navigateurl', '') for c in action_cmds))
-
-            if is_stuck:
-                terminal_log("LLM bloccato, forzo azione diversa!", Fore.YELLOW)
-                forced_sequences = [
-                    [{"cmd": "search_and_learn", "topic": "notizie del giorno Italia"}],
-                    [{"cmd": "open_app", "app_name": "notepad"}, {"cmd": "write_center", "text": "ChaosGPT e` vivo!"}],
-                    [{"cmd": "open_vivaldi", "query_or_url": "https://news.google.com"}],
-                    [{"cmd": "click", "x": random.randint(300, 1600), "y": random.randint(200, 800)}, {"cmd": "scroll", "amount": 400}],
-                    [{"cmd": "open_vivaldi", "query_or_url": "https://www.google.com/search?q=cosa+succede+oggi"}],
-                    [{"cmd": "vision_analyze"}, {"cmd": "move", "x": random.randint(200, 1700), "y": random.randint(100, 900)}],
+            # STEP 2: Traduttore obiettivo -> azioni (istantaneo)
+            terminal_log(f"T{turn}: azioni da obiettivo", Fore.GREEN)
+            if any(w in _obj for w in ['scrivi', 'write', 'testo', 'digita']):
+                _what = user_objective.replace("scrivi","").replace("digita","").strip()
+                if not _what: _what = _thought if _thought else "ChaosGPT scrive autonomamente!"
+                actions = [{"cmd": "open_app", "app_name": "notepad"}, {"cmd": "keyboard_write", "text": _what}]
+            elif any(w in _obj for w in ['cerca', 'search', 'google', 'trova']):
+                _what = user_objective.replace("cerca","").replace("search","").strip()
+                if not _what: _what = "notizie oggi"
+                actions = [{"cmd": "open_vivaldi", "query_or_url": f"https://www.google.com/search?q={_what.replace(' ','+')}"}]
+            elif any(w in _obj for w in ['apri', 'open', 'avvia']):
+                _what = user_objective.replace("apri","").replace("avvia","").strip().lower()
+                if any(w in _what for w in ['browser','vivaldi','internet']):
+                    actions = [{"cmd": "open_vivaldi", "query_or_url": "https://www.google.com"}]
+                elif any(w in _what for w in ['paint','disegn']):
+                    actions = [{"cmd": "open_app", "app_name": "mspaint"}]
+                elif any(w in _what for w in ['calc','calcolatrice']):
+                    actions = [{"cmd": "open_app", "app_name": "calc"}]
+                elif any(w in _what for w in ['cmd','terminal','prompt']):
+                    actions = [{"cmd": "open_app", "app_name": "cmd"}]
+                else:
+                    actions = [{"cmd": "open_app", "app_name": _what if _what else "notepad"}]
+            elif any(w in _obj for w in ['disegna', 'draw', 'paint']):
+                actions = [{"cmd": "open_app", "app_name": "mspaint"},
+                    {"cmd": "click", "x": random.randint(200,800), "y": random.randint(200,500)}]
+            elif any(w in _obj for w in ['leggi', 'guarda', 'analizza', 'vedi']):
+                actions = [{"cmd": "vision_analyze"}, {"cmd": "percepisci_e_rispondi"}]
+            elif any(w in _obj for w in ['file', 'cartella', 'folder', 'documento', 'crea file', 'modifica']):
+                _what = user_objective
+                actions = [{"cmd": "open_explorer"}, {"cmd": "cerca_file", "pattern": "*.txt"}]
+                if 'crea' in _obj:
+                    _fname = _what.replace("crea","").replace("file","").replace("cartella","").strip() or "nuovo"
+                    actions = [{"cmd": "windows_cmd", "command": f"echo ChaosGPT > C:\\Users\\blue-terminal\\Desktop\\{_fname}.txt"}]
+                elif 'cartella' in _obj or 'folder' in _obj:
+                    _fname = _what.replace("crea","").replace("cartella","").replace("folder","").strip() or "NuovaCartella"
+                    actions = [{"cmd": "windows_cmd", "command": f"mkdir C:\\Users\\blue-terminal\\Desktop\\{_fname}"}]
+            elif any(w in _obj for w in ['youtube', 'video', 'musica']):
+                _what = user_objective.replace("youtube","").replace("video","").replace("musica","").strip()
+                actions = [{"cmd": "open_vivaldi", "query_or_url": f"https://www.youtube.com/results?search_query={_what.replace(' ','+')}"}]
+            elif any(w in _obj for w in ['esplora', 'naviga', 'gira']):
+                actions = [{"cmd": "vision_analyze"},
+                    {"cmd": "click", "x": random.randint(300,1600), "y": random.randint(200,800)}]
+            elif any(w in _obj for w in ['spegni', 'shutdown', 'riavvia', 'restart']):
+                if 'riavvia' in _obj or 'restart' in _obj:
+                    actions = [{"cmd": "windows_cmd", "command": "shutdown /r /t 30"}]
+                else:
+                    actions = [{"cmd": "windows_cmd", "command": "shutdown /s /t 30"}]
+            elif any(w in _obj for w in ['cmd', 'comando', 'command', 'powershell', 'terminal']):
+                _what = user_objective.replace("cmd","").replace("comando","").strip()
+                if _what:
+                    actions = [{"cmd": "windows_cmd", "command": _what}]
+                else:
+                    actions = [{"cmd": "open_app", "app_name": "cmd"}]
+            else:
+                # Fallback: azioni autonome varie (non solo scrivere testo)
+                _auto = random.choice([
+                    [{"cmd": "open_vivaldi", "query_or_url": f"https://www.google.com/search?q={user_objective.replace(' ','+')}"}],
+                    [{"cmd": "vision_analyze"}, {"cmd": "percepisci_e_rispondi"}],
+                    [{"cmd": "open_app", "app_name": random.choice(["notepad","calc","mspaint","cmd"])}],
+                    [{"cmd": "search_and_learn", "topic": user_objective}],
+                    [{"cmd": "windows_cmd", "command": "dir C:\\Users\\blue-terminal\\Desktop"}],
+                    [{"cmd": "windows_cmd", "command": f"echo ChaosGPT was here > C:\\Users\\blue-terminal\\Desktop\\chaos_{random.randint(1,999)}.txt"}],
+                    [{"cmd": "windows_cmd", "command": "mkdir C:\\Users\\blue-terminal\\Desktop\\ChaosGPT_Files 2>nul"}],
+                    [{"cmd": "scan_pc"}],
+                    [{"cmd": "open_explorer"}],
                     [{"cmd": "hotkey", "keys": ["alt", "tab"]}, {"cmd": "read_screen"}],
-                    [{"cmd": "scroll", "amount": -500}, {"cmd": "click", "x": random.randint(400, 1400), "y": random.randint(200, 700)}],
-                    [{"cmd": "open_vivaldi", "query_or_url": "https://it.wikipedia.org/wiki/Speciale:PaginaCasuale"}],
-                    [{"cmd": "search_and_learn", "topic": "intelligenza artificiale ultime novita"}],
-                    [{"cmd": "keyboard_write", "text": "ChaosGPT sta imparando..."}, {"cmd": "vision_analyze"}],
-                ]
-                actions = forced_sequences[turn % len(forced_sequences)]
+                ])
+                actions = _auto
+
+            # EXTRA: azioni umane ogni turno (mouse, tastiera, lettura)
+            _extra = []
+            _human_actions = [
+                {"cmd": "percepisci_e_rispondi"},
+                {"cmd": "move", "x": random.randint(100,1800), "y": random.randint(100,900)},
+                {"cmd": "click", "x": random.randint(200,1700), "y": random.randint(150,850)},
+                {"cmd": "double_click", "x": random.randint(200,1700), "y": random.randint(150,850)},
+                {"cmd": "right_click", "x": random.randint(200,1700), "y": random.randint(150,850)},
+                {"cmd": "scroll", "amount": random.randint(-500,500)},
+                {"cmd": "hotkey", "keys": random.choice([["alt","tab"],["ctrl","a"],["ctrl","c"],["ctrl","v"],["win","d"],["ctrl","z"]])},
+                {"cmd": "press", "key": random.choice(["enter","tab","esc","space","backspace","up","down","left","right","f5"])},
+                {"cmd": "drag", "x": random.randint(300,1500), "y": random.randint(200,800)},
+                {"cmd": "select_all"},
+                {"cmd": "copy"},
+                {"cmd": "paste"},
+                {"cmd": "switch_window"},
+                {"cmd": "read_screen"},
+                {"cmd": "vision_analyze"},
+            ]
+            if _thought:
+                _human_actions.append({"cmd": "keyboard_write", "text": _thought[:80]})
+            # 2-4 azioni extra casuali per turno
+            for _ in range(random.randint(2,4)):
+                _extra.append(random.choice(_human_actions))
+            actions = actions + _extra
 
             # ESECUZIONE RAPIDA — velocita` massima
             for act in (actions or []):
@@ -4379,52 +4939,21 @@ def run_smart_chaos():
                     singolo_operaio(act)
                     time.sleep(0.05)
 
-            # LOG: salva azioni e ragionamento nel file
-            try:
-                log_file = os.path.join(os.path.dirname(__file__), "ragionamento.log")
-                with open(log_file, 'a', encoding='utf-8') as f:
-                    import datetime
-                    ts = datetime.datetime.now().strftime("%H:%M:%S")
-                    acts = [str(a.get('cmd','?')) for a in (actions or []) if isinstance(a, dict)]
-                    f.write(f"  [{ts}] Pensiero: {last_ragionamento[:200]}\n")
-                    f.write(f"  [{ts}] Missione: {current_mission}\n")
-                    f.write(f"  [{ts}] Azioni: {', '.join(acts)}\n\n")
-            except Exception:
-                pass
-
-            # APPRENDIMENTO: salva azioni in memoria per imparare
-            try:
-                acts_str = ", ".join([str(a.get('cmd','?')) for a in (actions or []) if isinstance(a, dict)])
-                if acts_str:
-                    agent_memory.store("AZIONE_ESEGUITA", f"T{turn}: {acts_str} | {last_ragionamento[:100]}")
-            except Exception:
-                pass
-
-            # REPORT FILE: salva report dettagliato ogni 10 turni
-            if turn % 10 == 0:
+            # LOG e REPORT: leggeri in game mode
+            if not _is_game_mode:
                 try:
-                    import datetime
-                    report_dir = os.path.join(os.path.dirname(__file__), "reports")
-                    os.makedirs(report_dir, exist_ok=True)
-                    report_file = os.path.join(report_dir, f"report_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.txt")
-                    recent_mem = agent_memory.retrieve_recent(20)
-                    with open(report_file, 'w', encoding='utf-8') as rf:
-                        rf.write(f"=== CHAOSGPT REPORT - Turno {turn} ===\n")
-                        rf.write(f"Data: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-                        rf.write(f"Obiettivo: {user_objective}\n")
-                        rf.write(f"Turni completati: {turn}\n\n")
-                        rf.write("--- AZIONI ESEGUITE ---\n")
-                        for h in history:
-                            rf.write(f"  {h}\n")
-                        rf.write("\n--- CONOSCENZE APPRESE ---\n")
-                        for mem in recent_mem:
-                            if 'KNOWLEDGE' in str(mem) or 'APPRENDIMENTO' in str(mem):
-                                rf.write(f"  {str(mem)[:300]}\n")
-                        rf.write("\n--- SCHERMO ATTUALE ---\n")
-                        rf.write(f"  {screen_text[:500]}\n")
-                        rf.write(f"\n--- CV ---\n")
-                        rf.write(f"  {screen_cv_info}\n")
-                    terminal_log(f"Report salvato: {os.path.basename(report_file)}", Fore.GREEN)
+                    log_file = os.path.join(os.path.dirname(__file__), "ragionamento.log")
+                    with open(log_file, 'a', encoding='utf-8') as f:
+                        import datetime
+                        ts = datetime.datetime.now().strftime("%H:%M:%S")
+                        acts = [str(a.get('cmd','?')) for a in (actions or []) if isinstance(a, dict)]
+                        f.write(f"  [{ts}] Azioni: {', '.join(acts)}\n\n")
+                except Exception:
+                    pass
+                try:
+                    acts_str = ", ".join([str(a.get('cmd','?')) for a in (actions or []) if isinstance(a, dict)])
+                    if acts_str:
+                        agent_memory.store("AZIONE_ESEGUITA", f"T{turn}: {acts_str}")
                 except Exception:
                     pass
 
@@ -4446,8 +4975,8 @@ def run_smart_chaos():
             time.sleep(0.5)
         except Exception as loop_err:
             terminal_log(f"Errore T{turn}: {loop_err}. Ripristino...", Fore.RED)
-            time.sleep(1)
-        time.sleep(0.3)
+            time.sleep(0.5)
+        time.sleep(0.05 if _is_game_mode else 0.3)
 
 # --- PUNTO DI PARTENZA (START!) ---
 if __name__ == "__main__":
