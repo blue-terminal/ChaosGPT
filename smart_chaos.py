@@ -33,6 +33,7 @@ warnings.filterwarnings("ignore", category=Warning)
 import cv2
 # Interfaccia OS: Gestisce il file system (creazione cartelle, eliminazione file).
 import os
+import psutil
 # Parametri di Sistema: Gestisce variabili specifiche dell'interprete Python.
 import sys
 # Gestione Tempo: Fondamentale per pause (sleep) e timestamp dei log.
@@ -4557,6 +4558,16 @@ def singolo_operaio(decision):
     except Exception:
         pass
 
+def avvia_gioco_warpips():
+    """Avvia gaming_warpips.py (il giocatore che impara), se non e' gia' aperto."""
+    for processo in psutil.process_iter(["cmdline"]):
+        if any("gaming_warpips.py" in str(a) for a in (processo.info["cmdline"] or [])):
+            return False
+    cartella = os.path.dirname(os.path.abspath(__file__))
+    subprocess.Popen([sys.executable, os.path.join(cartella, "gaming_warpips.py")],
+                     cwd=cartella, creationflags=subprocess.CREATE_NEW_CONSOLE)
+    return True
+
 def run_smart_chaos():
     """LOOP INFINITO: Il cuore che pulsa e mantiene in vita l'entità."""
     terminal_log("RIARMO NUCLEO LINUX v5.2...", Fore.RED)
@@ -4717,6 +4728,13 @@ def run_smart_chaos():
                 terminal_log(f"COMANDO VOCALE: {_vc} -> {_act_voce if _act_voce else 'ignorato (non consentito)'}", Fore.CYAN)
                 if _act_voce:
                     singolo_operaio(_act_voce)
+
+            # WARPIPS: gioca e impara il programma dedicato; ChaosGPT non fa altri clic
+            if 'warpips' in user_objective.lower():
+                if avvia_gioco_warpips():
+                    terminal_log("Warpips: avviato il giocatore. Insegna le carte con F7, poi F8.", Fore.GREEN)
+                time.sleep(5)
+                continue
 
             # GAME MODE automatica: si attiva da sola se l'obiettivo parla di gioco
             _obj_low_check = user_objective.lower()

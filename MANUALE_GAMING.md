@@ -23,6 +23,8 @@ Doppio clic su `AVVIA_GIOCO_WARPIPS.bat`, oppure:
 python gaming_warpips.py
 ```
 
+Puoi avviarlo anche da ChaosGPT: scrivi come obiettivo una frase che contiene `warpips`. ChaosGPT apre il giocatore e non fa altri clic suoi finché l'obiettivo resta quello.
+
 Parte sempre **fermo**.
 
 ## Insegnare le carte (una volta sola)

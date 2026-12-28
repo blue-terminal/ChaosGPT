@@ -9,6 +9,7 @@ Esegui con:  python test_smart_chaos.py
 """
 import ast
 import os
+import sys
 import importlib.util
 import unittest
 import requests
@@ -167,6 +168,34 @@ class TestGamingWarpips(unittest.TestCase):
             self.giro()
         self.assertIs(self.g.stato["esito"], False)
         self.assertEqual(self.clic, [])
+
+class TestCollegamentoWarpips(unittest.TestCase):
+    """avvia_gioco_warpips: apre il giocatore una volta sola."""
+
+    def carica(self, processi):
+        avviati = []
+        falso = type("Finto", (), {})
+        psutil, subprocess = falso(), falso()
+        psutil.process_iter = lambda campi: [type("P", (), {"info": {"cmdline": c}})() for c in processi]
+        subprocess.Popen = lambda *a, **k: avviati.append(a[0])
+        subprocess.CREATE_NEW_CONSOLE = 16
+        spazio = {"os": os, "sys": sys, "psutil": psutil, "subprocess": subprocess, "__file__": SORGENTE}
+        with open(SORGENTE, encoding="utf-8") as f:
+            albero = ast.parse(f.read())
+        corpo = [n for n in albero.body
+                 if isinstance(n, ast.FunctionDef) and n.name == "avvia_gioco_warpips"]
+        exec(compile(ast.Module(body=corpo, type_ignores=[]), SORGENTE, "exec"), spazio)
+        return spazio["avvia_gioco_warpips"], avviati
+
+    def test_avvia_se_chiuso(self):
+        avvia, avviati = self.carica([["python", "altro.py"], None])
+        self.assertTrue(avvia())
+        self.assertTrue(avviati[0][1].endswith("gaming_warpips.py"))
+
+    def test_non_apre_due_copie(self):
+        avvia, avviati = self.carica([["python", "gaming_warpips.py"]])
+        self.assertFalse(avvia())
+        self.assertEqual(avviati, [])
 
 
 if __name__ == "__main__":
