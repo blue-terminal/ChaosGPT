@@ -9,6 +9,7 @@ Tasti (con Warpips in primo piano):
   F7   memorizza la carta truppa che hai sotto il mouse
   F6   memorizza la carta abilita' (es. attacco aereo) sotto il mouse
   F9   memorizza il punto del campo dove lanciare le abilita'
+  F4   poi un tasto: memorizza un tasto del gioco da premere per andare avanti
   F10  cancella tutte le posizioni
   F8   parte / si ferma (all'avvio e' sempre fermo)
   F2   la battaglia e' VINTA: il programma impara e si ferma
@@ -37,7 +38,7 @@ FILE_POSIZIONI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "warpi
 FILE_APPRENDIMENTO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "warpips_apprendimento.json")
 PAUSA_TRA_CARTE = (0.25, 0.6)  # secondi: aumentala se vuoi che clicchi piu' piano
 
-VK = {"vinto": 0x71, "perso": 0x72, "abilita": 0x75, "truppa": 0x76, "avvia": 0x77, "bersaglio": 0x78, "cancella": 0x79}
+VK = {"tasto": 0x73, "vinto": 0x71, "perso": 0x72, "abilita": 0x75, "truppa": 0x76, "avvia": 0x77, "bersaglio": 0x78, "cancella": 0x79}
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
 
@@ -67,7 +68,8 @@ kernel32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD,
                                                 wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
 kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
 
-stato = {"attivo": False, "mouse_giu": False, "log": None, "esito": None}
+stato = {"attivo": False, "mouse_giu": False, "log": None, "esito": None,
+         "tasto_giu": None, "attesa_tasto": False}
 tasti_prima = {}
 
 
@@ -138,8 +140,31 @@ def _bottone(flag):
 
 
 def rilascia_mouse():
+    """Rilascia il mouse e l'eventuale tasto rimasto premuto."""
+    if stato["tasto_giu"] is not None:
+        _tastiera(stato["tasto_giu"], True)
     if stato["mouse_giu"]:
         _bottone(MOUSEEVENTF_LEFTUP)
+
+
+def _tastiera(vk, rilascio):
+    flag = (0x0002 if rilascio else 0) | (0x0001 if 0x25 <= vk <= 0x28 else 0)  # frecce: tasti estesi
+    user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0), flag, 0)
+    stato["tasto_giu"] = None if rilascio else vk
+
+
+def premuto(vk):
+    return bool(user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+def premi_tasto(vk):
+    if area_gioco() is None or not stato["attivo"]:
+        raise Interrotto
+    try:
+        _tastiera(vk, False)
+        aspetta(0.08)
+    finally:
+        _tastiera(vk, True)
 
 
 def nuovo(tasto):
@@ -189,7 +214,7 @@ def clicca(punto):
 
 # --- posizioni ---
 def vuote():
-    return {"truppe": [], "abilita": [], "bersaglio": None}
+    return {"truppe": [], "abilita": [], "bersaglio": None, "tasti": []}
 
 
 def carica():
@@ -207,6 +232,19 @@ def salva(posizioni):
 
 def impara(posizioni):
     """Memorizza la posizione del mouse quando premi F6, F7, F9; F10 cancella tutto."""
+    if stato["attesa_tasto"] and area_gioco():
+        # Invio, Tab, spazio, frecce, lettere e numeri. Esc escluso: apre il menu di pausa.
+        for vk in (0x09, 0x0D, 0x20, *range(0x25, 0x29), *range(0x30, 0x3A), *range(0x41, 0x5B)):
+            if premuto(vk):
+                stato["attesa_tasto"] = False
+                if vk not in posizioni["tasti"]:
+                    posizioni["tasti"].append(vk)
+                    salva(posizioni)
+                scrivi(f"Memorizzato il tasto di gioco (codice {vk})")
+                break
+    if nuovo("tasto") and area_gioco():
+        stato["attesa_tasto"] = True
+        scrivi("Ora premi il tasto del gioco da usare")
     for tasto in ("truppa", "abilita", "bersaglio", "cancella"):
         if not nuovo(tasto):
             continue
@@ -283,6 +321,9 @@ def giro(posizioni, memoria, battaglia):
             aspetta(0.15)
             clicca(posizioni["bersaglio"])
             aspetta(random.uniform(*PAUSA_TRA_CARTE))
+    for vk in posizioni.get("tasti", []):
+        premi_tasto(vk)
+        aspetta(random.uniform(*PAUSA_TRA_CARTE))
 
 
 def gioco_aperto():
@@ -314,7 +355,7 @@ def main():
     scrivi(f"Carte memorizzate: {len(posizioni['truppe'])} truppe, {len(posizioni['abilita'])} abilita'")
     scrivi(f"Battaglie imparate: {memoria['vittorie']} vinte, {memoria['sconfitte']} perse")
     scrivi("In battaglia: mouse su ogni carta truppa + F7. Carte abilita' + F6, poi il bersaglio + F9.")
-    scrivi("F8 = parte / si ferma. F2 = vinta, F3 = persa. F10 = cancella tutto.")
+    scrivi("F8 = parte / si ferma. F2 = vinta, F3 = persa. F4 = insegna un tasto. F10 = cancella tutto.")
     scrivi("Chiudi questa finestra per uscire.")
     try:
         while True:
@@ -331,7 +372,8 @@ def main():
                 if area_gioco() is None:
                     stato["attivo"] = False
                     scrivi("Fermo: Warpips non e' in primo piano. Torna al gioco e premi F8.")
-                elif not (posizioni["truppe"] or (posizioni["abilita"] and posizioni["bersaglio"])):
+                elif not (posizioni["truppe"] or (posizioni["abilita"] and posizioni["bersaglio"])
+                          or posizioni["tasti"]):
                     stato["attivo"] = False
                     scrivi("Non ho carte memorizzate: mouse su una carta e premi F7.")
                 else:

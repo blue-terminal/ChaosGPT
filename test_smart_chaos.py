@@ -161,6 +161,16 @@ class TestGamingWarpips(unittest.TestCase):
         self.assertFalse(self.g.impara_esito(self.memoria, {"clic": [0, 0]}, True))
         self.assertEqual(self.memoria["pesi"], [1.0, 1.0])
 
+    def test_tasti_insegnati_premuti_e_rilasciati(self):
+        eventi = []
+        self.g.user32 = type("U", (), {"keybd_event": lambda s, vk, sc, flag, x: eventi.append((vk, flag & 2)),
+                                       "MapVirtualKeyW": lambda s, vk, m: 0})()
+        self.g.stato["attivo"] = True
+        self.posizioni = {"truppe": [], "abilita": [], "bersaglio": None, "tasti": [32, 68]}
+        self.memoria["pesi"], self.battaglia = [], {"piano": [], "clic": []}
+        self.giro()
+        self.assertEqual(eventi, [(32, 0), (32, 2), (68, 0), (68, 2)])
+
     def test_f3_durante_il_gioco_ferma_i_clic(self):
         self.g.stato["attivo"] = True
         self.g.nuovo = lambda tasto: tasto == "perso"

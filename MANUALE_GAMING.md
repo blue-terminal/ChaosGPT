@@ -40,6 +40,7 @@ Le posizioni sono salvate in `warpips_posizioni.json` e valgono anche se cambi l
 
 | Tasto | Cosa fa |
 |---|---|
+| **F4** | poi un tasto del gioco: il programma lo premerà per andare avanti (Esc escluso) |
 | **F8** | parte / si ferma |
 | **F2** | battaglia vinta: impara e si ferma |
 | **F3** | battaglia persa: impara e si ferma |
