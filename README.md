@@ -1,7 +1,7 @@
 # ChaosGPT 2.0: implementazione di agenti di intelligenza artificiale autonoma
 
 ![Licenza: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Modello: Lama-3.2-1b](https://img.shields.io/badge/Model-Llama--3.2--1b-blue)
+![Modello: qwen2.5-7b](https://img.shields.io/badge/Model-qwen2.5--7b-blue)
 ![Motore: Ollama](https://img.shields.io/badge/Engine-Ollama-orange)
 ![Visione: supportata](https://img.shields.io/badge/Vision-Enabled-green)
 
@@ -41,7 +41,7 @@ L'agente è stato di una suite di strumenti locali:
 ---
 
 ## 🛠️ Tecnico dello stack
-* **LLM:** Meta Lama 3.2 (1 miliardo di parametri) — *Veloce, leggi e locale.*
+* **LLM:** `qwen2.5:7b` (predefinito, tramite Ollama). Alternativa: `huihui_ai/dolphin3-abliterated:8b`, vedi la sezione *Modelli*.
 * **Motore di visione:** Modulo integrato di analisi degli screenshot.
 * **Tempo di esecuzione:** [Ollama](https://ollama.ai/)
 * **Architettura:** Flusso di lavoro agente (autocorrezione e liberazione)
@@ -56,4 +56,27 @@ L'agente è stato di una suite di strumenti locali:
 
 2. **Tira il modello:**
    ```bash
-   ollama run lama3.2:1b
+   ollama pull qwen2.5:7b
+   ```
+
+3. **Installazione completa:** vedi [INSTALLAZIONE.md](INSTALLAZIONE.md) per librerie Python, Tesseract e configurazione.
+
+---
+
+## 🧩 Modelli
+
+| Modello | Download | Note |
+|---|---|---|
+| `qwen2.5:7b` | circa 4,7 GB | predefinito, risposte in JSON più affidabili |
+| `huihui_ai/dolphin3-abliterated:8b` | circa 5 GB | versione senza le protezioni del modello originale (*abliterated*) |
+
+Per usare il secondo modello:
+
+```bash
+ollama pull huihui_ai/dolphin3-abliterated:8b
+```
+
+Poi in `smart_chaos.py` commenta la riga `OLLAMA_MODEL = "qwen2.5:7b"` e togli il commento alla riga con `huihui_ai/dolphin3-abliterated:8b`.
+
+> [!ATTENZIONE]
+> Un modello *abliterated* non rifiuta le richieste rischiose. Questo agente controlla mouse, tastiera, applicazioni e PowerShell: usalo solo su un PC tuo, e limita i comandi possibili (vedi `parse_voice_command` in `smart_chaos.py`).
